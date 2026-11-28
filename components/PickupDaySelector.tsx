@@ -1,6 +1,7 @@
 "use client";
 
 import { ArchiveBoxIcon, NoSymbolIcon } from "@heroicons/react/24/outline";
+import GuidedHeading from "@/components/GuidedHeading";
 import { isWithinOrderWindow, useOrderWindow } from "@/lib/useOrderWindow";
 
 type PickupDay = {
@@ -22,7 +23,10 @@ export default function PickupDaySelector({
     startDate,
     endDate,
     bypassWindow = false,
+    guided = false,
 }: {
+    /** Új előrendelésnél a lépés-utasítás kiemelt, kész állapotban pipás. */
+    guided?: boolean;
     pickupDays: PickupDay[];
     selectedPickupDayId: number | null;
     onSelectPickupDay: (day: PickupDay) => void;
@@ -79,12 +83,18 @@ export default function PickupDaySelector({
         }).format(new Date(date));
 
     return (
-        <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-            <h2 className="text-center text-xl font-semibold text-gray-700">
+        <section data-guide-section className="mt-4 scroll-mt-24 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+            <GuidedHeading
+                as="h2"
+                guided={guided && isOrderingOpen}
+                active={selectedPickupDayId === null}
+                done={selectedPickupDayId !== null}
+                marginClass=""
+            >
                 {isOrderingOpen
                     ? "Válasszon átvételi napot!"
                     : "Jelenleg nincs lehetőség előrendelésre!"}
-            </h2>
+            </GuidedHeading>
             {!isOrderingOpen && (
                 <p className="text-center text-xl font-semibold text-gray-700">
                     A következő előrendelési lehetőségről e-mailben értesítjük.

@@ -296,6 +296,7 @@ export default async function HistoryPage({
             endDate={season?.time_window_end}
             seasonYear={season?.year}
             seasonName={season?.season}
+            variant="green"
           />
         </div>
       )}

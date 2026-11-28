@@ -13,6 +13,9 @@ import { getCountyGroup, BACS_KISKUN_NOTE_LABEL } from "@/lib/countyGroups";
 import { getBacsKiskunPickupRangeInfo } from "@/lib/pickupInfo";
 import { useOrderWindow } from "@/lib/useOrderWindow";
 import { getDisplayPickupDay } from "@/lib/orderingAvailability";
+import GuidedHeading from "@/components/GuidedHeading";
+import { GUIDED_PREORDER_ENABLED } from "@/lib/guidedPreorder";
+import { scrollToActiveGuideStep } from "@/lib/guideScroll";
 import {
     submitOrder,
     type SubmitOrderItem,
@@ -416,6 +419,8 @@ export default function PreorderManager({
             setHasOrderChanges(false);
             setSelectedPickupDay(null);
             setTermsAccepted(false);
+            setStarted(false);
+            setFinishSignal(0);
             setEmailWarning(result.emailWarning ?? null);
         } finally {
             isSubmittingRef.current = false;
@@ -441,6 +446,48 @@ export default function PreorderManager({
 
     const pickupDaySectionRef = useRef<HTMLDivElement>(null);
 
+    // Vezetett előrendelés (lib/guidedPreorder.ts): az űrlap egy gombbal indul,
+    // a lépések egymás után jelennek meg, a végén az ÁSZF-hez ugrik a vásárló.
+    // A főkapcsoló kikapcsolásával minden a korábbi módon működik.
+    const guided = GUIDED_PREORDER_ENABLED;
+    const [started, setStarted] = useState(false);
+    const [finishSignal, setFinishSignal] = useState(0);
+    const termsSectionRef = useRef<HTMLDivElement>(null);
+    const canStartGuided =
+        isOrderingOpen && (!isBacsKiskun || !!dunavecsePickupDay?.is_active);
+    const showStartGate = guided && !started && canStartGuided;
+    const showTermsSection =
+        !!displayPickupDay && !showStartGate && (!guided || finishSignal > 0);
+
+    useEffect(() => {
+        if (finishSignal === 0) return;
+
+        // Double rAF: az ÁSZF-blokk ebben a renderben jelenhet meg először.
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                // Ha az ÁSZF már el van fogadva, nincs aktív lépés: a blokk
+                // elejére görgetünk.
+                if (!scrollToActiveGuideStep()) {
+                    termsSectionRef.current?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "start",
+                    });
+                }
+            });
+        });
+    }, [finishSignal]);
+
+    useEffect(() => {
+        if (!started) return;
+
+        // A gomb megnyomása után az első lépés (nap vagy termék) kerül középre.
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                scrollToActiveGuideStep();
+            });
+        });
+    }, [started]);
+
     useEffect(() => {
         if (!selectedPickupDay) return;
 
@@ -450,6 +497,12 @@ export default function PreorderManager({
         // to guarantee the expanded layout is settled before measuring the scroll target.
         requestAnimationFrame(() => {
             requestAnimationFrame(() => {
+                // Vezetett módban a napválasztás után a következő lépés kerül középre.
+                if (guided) {
+                    scrollToActiveGuideStep();
+                    return;
+                }
+
                 pickupDaySectionRef.current?.scrollIntoView({
                     behavior: "smooth",
                     block: "start",
@@ -469,7 +522,9 @@ export default function PreorderManager({
                         endDate={season?.time_window_end}
                         seasonYear={season?.year}
                         seasonName={season?.season}
-                      /> 
+                        onStart={showStartGate ? () => setStarted(true) : undefined}
+                        variant={guided ? "green" : "default"}
+                      />
                     </div>
                   )}
 
@@ -503,6 +558,7 @@ export default function PreorderManager({
                 />
             )}
 
+            {!showStartGate && (
             <div className="mx-auto mt-6 mb-4 flex w-full max-w-4xl items-center gap-4">
                 <div className="h-px flex-1 bg-gray-400" />
 
@@ -516,7 +572,10 @@ export default function PreorderManager({
 
                 <div className="h-px flex-1 bg-gray-400" />
             </div>
+            )}
 
+
+            {!showStartGate && (
             <div ref={pickupDaySectionRef} className="scroll-mt-24">
                 {isBacsKiskun ? (
                     <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
@@ -549,11 +608,13 @@ export default function PreorderManager({
                         pickupDays={currentPickupDays}
                         selectedPickupDayId={selectedPickupDay?.id ?? null}
                         onSelectPickupDay={handlePickupDayChange}
+                        guided={guided}
                     />
                 )}
             </div>
+            )}
 
-            {isOrderingOpen && (
+            {isOrderingOpen && !showStartGate && (!guided || displayPickupDay !== null) && (
             <section className="mt-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
                 <h2 className="mb-3 text-center text-xl font-semibold text-gray-700">
                     Adja meg a rendelési tétel(eke)t!
@@ -569,6 +630,8 @@ export default function PreorderManager({
                     initialItems={fittedItems}
                     isPickupDaySelected={displayPickupDay !== null}
                     pickupDate={displayPickupDay?.pickup_date ?? null}
+                    guided={guided}
+                    onFinishOrder={() => setFinishSignal((prev) => prev + 1)}
                     noteLabel={isBacsKiskun ? BACS_KISKUN_NOTE_LABEL : undefined}
                     onOrderChangesChange={setHasOrderChanges}
                     onItemsChange={setOrderItems}
@@ -582,8 +645,19 @@ export default function PreorderManager({
 
 
 
-            {displayPickupDay && (
-            <div className="mt-10 pt-8">
+            {showTermsSection && (
+            <div ref={termsSectionRef} data-guide-section className="mt-10 scroll-mt-24 pt-8">
+
+                {guided && (
+                    <GuidedHeading
+                        guided
+                        active={!termsAccepted}
+                        done={termsAccepted}
+                        className="text-center text-xl font-semibold text-gray-700"
+                    >
+                        Fogadja el a szerződési feltételeket, majd véglegesítse a rendelést!
+                    </GuidedHeading>
+                )}
 
                 {validOrderItems.length > 0 &&
                     validOrderItems.some((item) => !item.collapsed) && (

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import {
     ChevronRightIcon,
@@ -12,6 +12,8 @@ import {
     canChoosePackaging,
     normalizePackageId,
 } from "@/lib/orderPackaging";
+import GuidedHeading from "@/components/GuidedHeading";
+import { scrollToActiveGuideStep } from "@/lib/guideScroll";
 import { MAX_QUANTITY_PER_ITEM } from "@/lib/orderLimits";
 import { getRemainingQuantity } from "@/lib/orderQuantity";
 import { getSizeRemaining, type SizeAvailability } from "@/lib/sizeAvailability";
@@ -42,9 +44,20 @@ type OrderItem = {
     touched: boolean;
     showValidation: boolean;
     validationPosition: "top" | "bottom";
+    /** Vezetett módban: a vásárló a "Tovább" gombbal megerősítette a mennyiséget. */
+    qtyConfirmed?: boolean;
+    /** Vezetett módban: a vásárló a "Tovább" gombbal megerősítette a megjegyzést/méretet. */
+    noteConfirmed?: boolean;
 };
 
 type ProductSelectorProps = {
+    /**
+     * Új előrendelésnél a lépések egymás után jelennek meg (vezetett mód).
+     * Az előzmények szerkesztésénél nincs megadva, ott minden a régi marad.
+     */
+    guided?: boolean;
+    /** Vezetett módban az "Előrendelés befejezése" gomb után hívódik. */
+    onFinishOrder?: () => void;
     orderId?: number;
     products: Product[];
     packages: PackageOption[];
@@ -98,10 +111,16 @@ const emptyItem = (collapsed = false): OrderItem => ({
     touched: false,
     showValidation: false,
     validationPosition: "bottom",
+    qtyConfirmed: false,
+    noteConfirmed: false,
 });
+
+const GUIDE_STAGE_FINISHED = 4;
 
 
 export default function ProductSelector({
+    guided = false,
+    onFinishOrder,
     orderId,
     products,
     packages,
@@ -128,7 +147,12 @@ export default function ProductSelector({
 
     const buildInitialItems = () =>
         initialItems && initialItems.length > 0
-            ? initialItems.map((item) => ({ ...item, selectedNote: normalizeSizePreference(item.selectedNote) }))
+            ? initialItems.map((item) => ({
+                ...item,
+                selectedNote: normalizeSizePreference(item.selectedNote),
+                qtyConfirmed: true,
+                noteConfirmed: true,
+            }))
             : [emptyItem(!isPickupDaySelected)];
 
     const [items, setItems] = useState<OrderItem[]>(buildInitialItems);
@@ -290,7 +314,8 @@ export default function ProductSelector({
 
     const finishItem = (
     index: number,
-    validationPosition: "top" | "bottom" = "bottom"
+    validationPosition: "top" | "bottom" = "bottom",
+    openNext = false
 ) => {
     const currentItem = items[index];
 
@@ -330,18 +355,54 @@ export default function ProductSelector({
             updated.push(emptyItem(true));
         }
 
+        if (openNext) {
+            updated[index + 1] = { ...updated[index + 1], collapsed: false };
+        }
+
         return updated;
     });
 
-    requestAnimationFrame(() => {
-        document
-            .getElementById(`order-edit-${orderId}`)
-            ?.scrollIntoView({
-                behavior: "smooth",
-                block: "start",
-            });
-    });
+    // Új tételnél a lépésváltás görgetése (guideSignature effekt) viszi a
+    // vásárlót az első lépéshez.
+    if (!openNext) {
+        requestAnimationFrame(() => {
+            document
+                .getElementById(`order-edit-${orderId}`)
+                ?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "start",
+                });
+        });
+    }
 };
+
+    // Vezetett mód: hol tart a tétel. 0 termék, 1 mennyiség, 2 csomagolás,
+    // 3 megjegyzés/méret, 4 kész (megjelennek a záró gombok). A szakaszok
+    // állapota a tétel adataiból származik, így visszalépéskor (pl. a
+    // mennyiség átlépi a csomagolási határt) a megfelelő lépés magától
+    // újra aktív lesz.
+    const getGuideStage = (item: OrderItem) => {
+        if (item.selectedProductId === null) return 0;
+        if (!item.qtyConfirmed) return 1;
+        if (itemRequiresPackaging(item) && item.selectedPackageId === null) return 2;
+        if (!item.noteConfirmed) return 3;
+        return GUIDE_STAGE_FINISHED;
+    };
+
+    const guideSignature = guided
+        ? items.map((item) => (item.collapsed ? "c" : getGuideStage(item))).join(",")
+        : "";
+    const lastGuideSignature = useRef(guideSignature);
+
+    // Ha új lépés lett aktív, odagörgetjük a vásárlót (telefonon a következő
+    // lépés különben a képernyő alatt maradna).
+    useEffect(() => {
+        if (lastGuideSignature.current === guideSignature) return;
+        lastGuideSignature.current = guideSignature;
+        if (!guided) return;
+
+        requestAnimationFrame(scrollToActiveGuideStep);
+    }, [guideSignature, guided]);
 
     const toggleItem = (index: number, canOpen: boolean) => {
         if (!canOpen) return;
@@ -463,6 +524,12 @@ export default function ProductSelector({
 
                 const showPickupDayHint = !isPickupDaySelected && index === 0;
 
+                const stage = guided ? getGuideStage(item) : GUIDE_STAGE_FINISHED;
+                const showQuantityStep = stage >= 1;
+                const showPackagingStep = stage >= 2 && itemRequiresPackaging(item);
+                const showNoteStep = stage >= 3;
+                const showFinishStep = stage >= GUIDE_STAGE_FINISHED;
+
                 if (isAddNewButton) {
                     return (
                         <div key={index} className={`${marginClass} flex justify-center`}>
@@ -480,6 +547,7 @@ export default function ProductSelector({
                 return (
                     <div
                         key={index}
+                        id={`guided-item-${index}`}
                         className={`
             ${marginClass}
             overflow-hidden rounded-xl border border-gray-200 shadow-sm
@@ -575,9 +643,10 @@ export default function ProductSelector({
                                         {validationMessage}
                                     </p>
                                 )}
-                                <h3 className="mb-4 text-center text-xl font-semibold text-gray-700">
+                                <div data-guide-section className="scroll-mt-24">
+                                <GuidedHeading guided={guided} active={stage === 0} done={stage >= 1}>
                                     Válasszon terméket!
-                                </h3>
+                                </GuidedHeading>
 
                                 <div className="grid gap-4 md:grid-cols-3">
                                     {products.map((product) => {
@@ -652,11 +721,12 @@ export default function ProductSelector({
                                         );
                                     })}
                                 </div>
+                                </div>
 
-                                <div className="mt-6">
-                                    <h3 className="mb-4 text-center text-xl font-semibold text-gray-700">
+                                {showQuantityStep && <div data-guide-section className="mt-6 scroll-mt-24">
+                                    <GuidedHeading guided={guided} active={stage === 1} done={stage >= 2}>
                                         Adja meg a mennyiséget!
-                                    </h3>
+                                    </GuidedHeading>
 
                                     <div className="flex items-center justify-center gap-5">
                                         <button
@@ -702,15 +772,24 @@ export default function ProductSelector({
                                             +
                                         </button>
                                     </div>
-                                </div>
 
-                                {canChoosePackaging(
-                                    products.find((product) => product.id === item.selectedProductId),
-                                    item.quantity,
-                                ) && <div className="mt-6">
-                                    <h3 className="mb-4 text-center text-xl font-semibold text-gray-700">
+                                    {guided && stage === 1 && (
+                                        <div className="mt-5 flex justify-center">
+                                            <button
+                                                type="button"
+                                                onClick={() => updateItem(index, { qtyConfirmed: true })}
+                                                className="rounded-lg bg-[rgb(67,133,45)] px-8 py-3 text-base font-semibold text-white transition hover:brightness-95"
+                                            >
+                                                Tovább
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>}
+
+                                {showPackagingStep && <div data-guide-section className="mt-6 scroll-mt-24">
+                                    <GuidedHeading guided={guided} active={stage === 2} done={stage >= 3}>
                                         Válasszon csomagolási módot!
-                                    </h3>
+                                    </GuidedHeading>
 
                                     <div className="grid gap-4 md:grid-cols-2">
                                         {[...packages]
@@ -783,10 +862,10 @@ export default function ProductSelector({
                                     </div>
                                 </div>}
 
-                                <div className="mt-6">
-                                    <h3 className="mb-4 text-center text-xl font-semibold text-gray-700">
+                                {showNoteStep && <div data-guide-section className="mt-6 scroll-mt-24">
+                                    <GuidedHeading guided={guided} active={stage === 3} done={stage >= 4}>
                                         {noteLabel}
-                                    </h3>
+                                    </GuidedHeading>
 
                                     <div className="grid gap-4 md:grid-cols-2">
                                         <textarea
@@ -831,8 +910,20 @@ export default function ProductSelector({
                                             })}
                                         </div>
                                     </div>
-                                </div>
-                                <div className="mt-8 border-t border-gray-200 pt-6">
+
+                                    {guided && stage === 3 && (
+                                        <div className="mt-5 flex justify-center">
+                                            <button
+                                                type="button"
+                                                onClick={() => updateItem(index, { noteConfirmed: true })}
+                                                className="rounded-lg bg-[rgb(67,133,45)] px-8 py-3 text-base font-semibold text-white transition hover:brightness-95"
+                                            >
+                                                Tovább
+                                            </button>
+                                        </div>
+                                    )}
+                                </div>}
+                                {showFinishStep && <div className="mt-8 border-t border-gray-200 pt-6">
 
                                     {item.showValidation && item.validationPosition === "bottom" && (
                                         <p className="mb-4 text-center text-base font-medium text-red-600">
@@ -840,23 +931,45 @@ export default function ProductSelector({
                                         </p>
                                     )}
 
-                                    <div className="flex justify-center">
-                                        <button
-                                            onClick={() => finishItem(index, "bottom")}
-                                            type="button"
-                                            className="
+                                    {guided ? (
+                                        <div className="flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+                                            <button
+                                                onClick={() => {
+                                                    finishItem(index, "bottom");
+                                                    onFinishOrder?.();
+                                                }}
+                                                type="button"
+                                                className="rounded-lg bg-[rgb(67,133,45)] px-6 py-3 text-base font-semibold text-white transition hover:brightness-95"
+                                            >
+                                                ✓ Előrendelés befejezése
+                                            </button>
+                                            <button
+                                                onClick={() => finishItem(index, "bottom", true)}
+                                                type="button"
+                                                className="rounded-lg border-2 border-[rgb(138,115,85)] px-6 py-3 text-base font-semibold text-[rgb(138,115,85)] transition hover:bg-[rgb(138,115,85)] hover:text-white"
+                                            >
+                                                + További termék hozzáadása
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div className="flex justify-center">
+                                            <button
+                                                onClick={() => finishItem(index, "bottom")}
+                                                type="button"
+                                                className="
             rounded-lg border border-[rgb(138,115,85)]
             bg-[rgb(138,115,85)] px-6 py-3
             text-base font-semibold text-white
             transition
             hover:bg-[rgb(108,90,66)] hover:text-white/90
         "
-                                        >
-                                            ✓ Tétel kész, összecsukás
-                                        </button>
-                                    </div>
+                                            >
+                                                ✓ Tétel kész, összecsukás
+                                            </button>
+                                        </div>
+                                    )}
 
-                                </div>
+                                </div>}
                             </div>
                         )}
                     </div>
