@@ -1,6 +1,7 @@
 "use client";
 
-import { ArchiveBoxIcon, NoSymbolIcon } from "@heroicons/react/24/outline";
+import OrderingClosedBox from "@/components/OrderingClosedBox";
+import { ArchiveBoxIcon } from "@heroicons/react/24/outline";
 import GuidedHeading from "@/components/GuidedHeading";
 import { isWithinOrderWindow, useOrderWindow } from "@/lib/useOrderWindow";
 
@@ -24,9 +25,12 @@ export default function PickupDaySelector({
     endDate,
     bypassWindow = false,
     guided = false,
+    nextSeasonLabel,
 }: {
     /** Új előrendelésnél a lépés-utasítás kiemelt, kész állapotban pipás. */
     guided?: boolean;
+    /** A zárt időszak dobozában kiírt következő szezon (pl. "2027 tavasz"). */
+    nextSeasonLabel?: string | null;
     pickupDays: PickupDay[];
     selectedPickupDayId: number | null;
     onSelectPickupDay: (day: PickupDay) => void;
@@ -82,42 +86,25 @@ export default function PickupDaySelector({
             weekday: "long",
         }).format(new Date(date));
 
+    if (!isOrderingOpen) {
+        return <OrderingClosedBox nextSeasonLabel={nextSeasonLabel} />;
+    }
+
     return (
         <section data-guide-section className="mt-4 scroll-mt-24 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
             <GuidedHeading
                 as="h2"
-                guided={guided && isOrderingOpen}
+                guided={guided}
                 active={selectedPickupDayId === null}
                 done={selectedPickupDayId !== null}
                 marginClass=""
+                hint="Kattintson arra a napra, amelyiken Önnek a legkényelmesebb átvenni a rendelését."
             >
-                {isOrderingOpen
-                    ? "Válasszon átvételi napot!"
-                    : "Jelenleg nincs lehetőség előrendelésre!"}
+                Válasszon átvételi napot!
             </GuidedHeading>
-            {!isOrderingOpen && (
-                <p className="text-center text-xl font-semibold text-gray-700">
-                    A következő előrendelési lehetőségről e-mailben értesítjük.
-                </p>
-            )}
 
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-5">
-                {!isOrderingOpen ? [1, 2, 3, 4, 5].map((number) => (
-                    <button
-                        key={number}
-                        type="button"
-                        disabled
-                        aria-label={`${number}. nap - jelenleg nem elérhető`}
-                        className="relative flex h-[178px] cursor-not-allowed flex-col items-center justify-start rounded-xl border-2 border-gray-300 bg-gray-100 p-3 text-center"
-                    >
-                        <div className="flex flex-1 items-center justify-center">
-                            <NoSymbolIcon
-                                aria-hidden="true"
-                                className="h-10 w-10 text-gray-400"
-                            />
-                        </div>
-                    </button>
-                )) : displayedPickupDays.map((day) => {
+                {displayedPickupDays.map((day) => {
                     const selected = selectedPickupDayId === day.id;
                     const status = getStatus(day.available_stock ?? 0);
                     const isFull = (day.available_stock ?? 0) <= 0;

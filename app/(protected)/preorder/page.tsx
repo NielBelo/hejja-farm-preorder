@@ -6,6 +6,7 @@ import PreorderIntro from "@/components/PreorderIntro";
 import CustomerFooter from "@/components/CustomerFooter";
 import { getCurrentUser } from "@/lib/auth/getCurrentUser";
 import { createClient } from "@/lib/supabase/server";
+import { getNextSeasonLabel } from "@/lib/nextSeason";
 
 
 export default async function PreorderPage() {
@@ -65,6 +66,13 @@ export default async function PreorderPage() {
     .eq("kind", "dunavecse")
     .maybeSingle();
 
+  // A következő szezon a zárt időszak dobozához (nem törölt szezonok alapján).
+  const { data: seasonRows } = await supabase
+    .from("season_parameters")
+    .select("year, season, time_window_end")
+    .is("archived_at", null);
+  const nextSeasonLabel = getNextSeasonLabel(seasonRows ?? []);
+
   const orderInfo1 = data?.find((item) => item.key === "order_info1");
   const orderInfo2 = data?.find((item) => item.key === "order_info2");
 
@@ -120,6 +128,7 @@ export default async function PreorderPage() {
           userCounty={currentUser?.county ?? null}
           sizeAvailabilityRows={sizeAvailabilityRows ?? []}
           productPrices={productPrices}
+          nextSeasonLabel={nextSeasonLabel}
         />
       </main>
       <CustomerFooter />

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import CountdownCard from "@/components/CountdownCard";
 import InfoModal from "@/components/InfoModal";
 import PickupDaySelector from "@/components/PickupDaySelector";
+import OrderingClosedBox from "@/components/OrderingClosedBox";
 import SizeFitDialog from "@/components/SizeFitDialog";
 import { fitItemsToSizeAvailability, type SizeFitResult } from "@/lib/sizeAvailability";
 import ProductSelector from "@/components/ProductSelector";
@@ -103,6 +104,7 @@ export default function PreorderManager({
     pickupDays,
     dunavecseDay = null,
     userCounty,
+    nextSeasonLabel,
     sizeAvailabilityRows = [],
     productPrices,
 }: {
@@ -112,6 +114,8 @@ export default function PreorderManager({
     pickupDays: PickupDay[];
     dunavecseDay?: DunavecseDay | null;
     userCounty?: string | null;
+    /** A következő szezon (pl. "2027 tavasz"), a zárt időszak dobozához. */
+    nextSeasonLabel?: string | null;
     sizeAvailabilityRows?: SizeAvailabilityRow[];
     productPrices?: Record<number, number>;
 }) {
@@ -456,8 +460,28 @@ export default function PreorderManager({
     const canStartGuided =
         isOrderingOpen && (!isBacsKiskun || !!dunavecsePickupDay?.is_active);
     const showStartGate = guided && !started && canStartGuided;
-    const showTermsSection =
+    const [itemStepPending, setItemStepPending] = useState(false);
+    const orderFinishRequested =
         !!displayPickupDay && !showStartGate && (!guided || finishSignal > 0);
+    // Amíg egy tételnél kitöltendő lépés van (pl. a mennyiség módosítása miatt
+    // újra csomagolást kell választani), az az egyetlen kiemelt utasítás: az
+    // ÁSZF-blokk csak utána jelenik meg újra.
+    const showTermsSection = orderFinishRequested && !(guided && itemStepPending);
+
+    const wasStepPending = useRef(false);
+    useEffect(() => {
+        const resolved = wasStepPending.current && !itemStepPending;
+        wasStepPending.current = itemStepPending;
+        if (!resolved || !orderFinishRequested) return;
+
+        requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+                if (!scrollToActiveGuideStep()) {
+                    termsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+            });
+        });
+    }, [itemStepPending, orderFinishRequested]);
 
     useEffect(() => {
         if (finishSignal === 0) return;
@@ -522,7 +546,15 @@ export default function PreorderManager({
                         endDate={season?.time_window_end}
                         seasonYear={season?.year}
                         seasonName={season?.season}
-                        onStart={showStartGate ? () => setStarted(true) : undefined}
+                        onStart={
+                            showStartGate
+                                ? () => {
+                                    // Új előrendelés indul: az előző visszaigazolás azonnal eltűnik.
+                                    setLastSubmittedOrder(null);
+                                    setStarted(true);
+                                }
+                                : undefined
+                        }
                         variant={guided ? "green" : "default"}
                       />
                     </div>
@@ -558,7 +590,7 @@ export default function PreorderManager({
                 />
             )}
 
-            {!showStartGate && (
+            {!showStartGate && isOrderingOpen && (
             <div className="mx-auto mt-6 mb-4 flex w-full max-w-4xl items-center gap-4">
                 <div className="h-px flex-1 bg-gray-400" />
 
@@ -577,18 +609,11 @@ export default function PreorderManager({
 
             {!showStartGate && (
             <div ref={pickupDaySectionRef} className="scroll-mt-24">
-                {isBacsKiskun ? (
+                {isBacsKiskun && !isOrderingOpen ? (
+                    <OrderingClosedBox nextSeasonLabel={nextSeasonLabel} />
+                ) : isBacsKiskun ? (
                     <section className="mt-4 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
-                        {!isOrderingOpen ? (
-                            <>
-                                <h3 className="text-center text-xl font-semibold text-gray-700">
-                                    Jelenleg nincs lehetőség előrendelésre!
-                                </h3>
-                                <p className="mt-2 text-center text-lg font-semibold text-gray-700">
-                                    A következő előrendelési lehetőségről e-mailben értesítjük.
-                                </p>
-                            </>
-                        ) : dunavecsePickupDay?.is_active ? (
+                        {dunavecsePickupDay?.is_active ? (
                             <p className="text-center text-lg font-semibold text-gray-700">
                                 Vágási nap:{" "}
                                 <span className="text-[rgb(67,133,45)]">
@@ -608,6 +633,7 @@ export default function PreorderManager({
                         pickupDays={currentPickupDays}
                         selectedPickupDayId={selectedPickupDay?.id ?? null}
                         onSelectPickupDay={handlePickupDayChange}
+                        nextSeasonLabel={nextSeasonLabel}
                         guided={guided}
                     />
                 )}
@@ -632,6 +658,9 @@ export default function PreorderManager({
                     pickupDate={displayPickupDay?.pickup_date ?? null}
                     guided={guided}
                     onFinishOrder={() => setFinishSignal((prev) => prev + 1)}
+                    onAddItem={() => setFinishSignal(0)}
+                    onStepPendingChange={setItemStepPending}
+                    orderFinished={orderFinishRequested}
                     noteLabel={isBacsKiskun ? BACS_KISKUN_NOTE_LABEL : undefined}
                     onOrderChangesChange={setHasOrderChanges}
                     onItemsChange={setOrderItems}
@@ -654,6 +683,7 @@ export default function PreorderManager({
                         active={!termsAccepted}
                         done={termsAccepted}
                         className="text-center text-xl font-semibold text-gray-700"
+                        hint="Kérjük, olvassa át a feltételeket, jelölje be az elfogadást, és utána véglegesítheti a rendelését. Mielőtt ezt megtenné, bármikor átnézheti a rendelését: a fenti tételek sávjára kattintva megnyithatja, és módosíthatja az adatait, a sáv végén lévő kuka ikonnal pedig törölheti a tételt."
                     >
                         Fogadja el a szerződési feltételeket, majd véglegesítse a rendelést!
                     </GuidedHeading>

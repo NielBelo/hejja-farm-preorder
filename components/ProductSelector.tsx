@@ -48,6 +48,14 @@ type OrderItem = {
     qtyConfirmed?: boolean;
     /** Vezetett módban: a vásárló a "Tovább" gombbal megerősítette a megjegyzést/méretet. */
     noteConfirmed?: boolean;
+    /**
+     * Vezetett módban: a vásárló a "Tovább" gombbal megerősítette a csomagolást.
+     * A csomagolás előre ki van választva (egyenként), ezért a lépés
+     * kitöltöttségét nem a kiválasztott érték, hanem ez a jelző mutatja.
+     */
+    packagingConfirmed?: boolean;
+    /** Vezetett módban: a tétel már legalább egyszer be lett fejezve (összecsukva), a lenyitása csak áttekintés. */
+    completedOnce?: boolean;
 };
 
 type ProductSelectorProps = {
@@ -58,6 +66,12 @@ type ProductSelectorProps = {
     guided?: boolean;
     /** Vezetett módban az "Előrendelés befejezése" gomb után hívódik. */
     onFinishOrder?: () => void;
+    /** Vezetett módban új tétel hozzáadásakor hívódik (a véglegesítés visszavonódik). */
+    onAddItem?: () => void;
+    /** Vezetett módban jelzi, hogy egy nyitott tételnél van-e még kitöltendő lépés. */
+    onStepPendingChange?: (pending: boolean) => void;
+    /** Vezetett módban true, ha az ÁSZF-blokk már megjelent: ilyenkor nincs "Előrendelés befejezése" gomb. */
+    orderFinished?: boolean;
     orderId?: number;
     products: Product[];
     packages: PackageOption[];
@@ -113,6 +127,7 @@ const emptyItem = (collapsed = false): OrderItem => ({
     validationPosition: "bottom",
     qtyConfirmed: false,
     noteConfirmed: false,
+    packagingConfirmed: false,
 });
 
 const GUIDE_STAGE_FINISHED = 4;
@@ -121,6 +136,9 @@ const GUIDE_STAGE_FINISHED = 4;
 export default function ProductSelector({
     guided = false,
     onFinishOrder,
+    onAddItem,
+    onStepPendingChange,
+    orderFinished = false,
     orderId,
     products,
     packages,
@@ -152,6 +170,8 @@ export default function ProductSelector({
                 selectedNote: normalizeSizePreference(item.selectedNote),
                 qtyConfirmed: true,
                 noteConfirmed: true,
+                packagingConfirmed: true,
+                completedOnce: true,
             }))
             : [emptyItem(!isPickupDaySelected)];
 
@@ -248,14 +268,38 @@ export default function ProductSelector({
                     (product) => product.id === nextItem.selectedProductId,
                 );
 
+                // A csomagolás-lépés újra megerősítendő, ha a termék/mennyiség
+                // miatt újra (vagy másik terméknél) választható lett.
+                const hadPackagingChoice = canChoosePackaging(
+                    products.find((product) => product.id === item.selectedProductId),
+                    item.quantity,
+                );
+                const hasPackagingChoice = canChoosePackaging(selectedProduct, nextItem.quantity);
+                const packagingConfirmed =
+                    changes.packagingConfirmed !== undefined
+                        ? changes.packagingConfirmed
+                        : hasPackagingChoice && hadPackagingChoice
+                            ? item.packagingConfirmed
+                            : false;
+
                 return {
                     ...nextItem,
-                    selectedPackageId: normalizePackageId({
-                        product: selectedProduct,
-                        quantity: nextItem.quantity,
-                        selectedPackageId: nextItem.selectedPackageId,
-                        packages,
-                    }),
+                    packagingConfirmed,
+                    // Ha a csomagolás választható, nincs alapértelmezett érték:
+                    // a vásárló szabadon, magának választ. Egy korábbi, nem
+                    // választható állapotból örökölt (automatikus) csomagolás
+                    // sem marad meg.
+                    selectedPackageId: hasPackagingChoice
+                        ? hadPackagingChoice &&
+                          packages.some((pack) => pack.id === nextItem.selectedPackageId)
+                            ? nextItem.selectedPackageId
+                            : null
+                        : normalizePackageId({
+                            product: selectedProduct,
+                            quantity: nextItem.quantity,
+                            selectedPackageId: nextItem.selectedPackageId,
+                            packages,
+                        }),
                 };
             });
 
@@ -344,6 +388,7 @@ export default function ProductSelector({
                 ? {
                     ...item,
                     collapsed: true,
+                    completedOnce: true,
                     showValidation: false,
                 }
                 : item
@@ -384,7 +429,7 @@ export default function ProductSelector({
     const getGuideStage = (item: OrderItem) => {
         if (item.selectedProductId === null) return 0;
         if (!item.qtyConfirmed) return 1;
-        if (itemRequiresPackaging(item) && item.selectedPackageId === null) return 2;
+        if (itemRequiresPackaging(item) && !item.packagingConfirmed) return 2;
         if (!item.noteConfirmed) return 3;
         return GUIDE_STAGE_FINISHED;
     };
@@ -394,12 +439,32 @@ export default function ProductSelector({
         : "";
     const lastGuideSignature = useRef(guideSignature);
 
+    // Van-e nyitott tételnél még kitöltendő lépés. Ilyenkor ez az egyetlen
+    // kiemelt utasítás az oldalon, a szülő pedig elrejti az ÁSZF-blokkot.
+    const stepPending =
+        guided && items.some((item) => !item.collapsed && getGuideStage(item) < GUIDE_STAGE_FINISHED);
+
+    useEffect(() => {
+        onStepPendingChange?.(stepPending);
+    }, [stepPending, onStepPendingChange]);
+
     // Ha új lépés lett aktív, odagörgetjük a vásárlót (telefonon a következő
     // lépés különben a képernyő alatt maradna).
     useEffect(() => {
         if (lastGuideSignature.current === guideSignature) return;
+        const previous = lastGuideSignature.current.split(",");
         lastGuideSignature.current = guideSignature;
         if (!guided) return;
+
+        // Csak akkor görgetünk, ha egy tétel egy még kitöltendő lépése lett
+        // aktív. Egy kész tétel (újra)megnyitása vagy összecsukása nem lépés:
+        // ilyenkor a nézet maradjon a helyén (különben az oldal más, aktív
+        // lépéséhez, pl. az ÁSZF-hez ugrana).
+        const stepAdvanced = guideSignature.split(",").some((value, i) => {
+            const stage = Number(value);
+            return value !== "c" && stage < GUIDE_STAGE_FINISHED && value !== previous[i];
+        });
+        if (!stepAdvanced) return;
 
         requestAnimationFrame(scrollToActiveGuideStep);
     }, [guideSignature, guided]);
@@ -527,18 +592,38 @@ export default function ProductSelector({
                 const stage = guided ? getGuideStage(item) : GUIDE_STAGE_FINISHED;
                 const showQuantityStep = stage >= 1;
                 const showPackagingStep = stage >= 2 && itemRequiresPackaging(item);
-                const showNoteStep = stage >= 3;
+                const showNoteStep = stage >= 3 || !!item.noteConfirmed;
                 const showFinishStep = stage >= GUIDE_STAGE_FINISHED;
 
                 if (isAddNewButton) {
+                    // Egy másik tétel megnyitott (ellenőrző) nézetében a
+                    // "+ Új tétel hozzáadása" gomb nem jelenik meg.
+                    const openIndex = items.findIndex((other) => !other.collapsed);
+                    if (openIndex !== -1) return null;
+
                     return (
-                        <div key={index} className={`${marginClass} flex justify-center`}>
+                        <div
+                            key={index}
+                            className={`${marginClass} flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center`}
+                        >
+                            {guided && onFinishOrder && !orderFinished && (
+                                <button
+                                    type="button"
+                                    onClick={onFinishOrder}
+                                    className="rounded-lg border-2 border-[rgb(67,133,45)] bg-[rgb(67,133,45)] px-6 py-3 text-base font-semibold text-white transition hover:brightness-95"
+                                >
+                                    ✓ Előrendelés befejezése
+                                </button>
+                            )}
                             <button
                                 type="button"
-                                onClick={() => toggleItem(index, canOpen)}
-                                className="rounded-lg border-2 border-[rgb(138,115,85)] px-6 py-2 text-base font-semibold text-[rgb(138,115,85)] transition hover:bg-[rgb(138,115,85)] hover:text-white"
+                                onClick={() => {
+                                    onAddItem?.();
+                                    toggleItem(index, canOpen);
+                                }}
+                                className="rounded-lg border-2 border-[rgb(138,115,85)] px-6 py-3 text-base font-semibold text-[rgb(138,115,85)] transition hover:bg-[rgb(138,115,85)] hover:text-white"
                             >
-                                + Új tétel hozzáadása
+                                <span className="-mr-0.5 text-2xl font-bold leading-none align-[-0.1em]">+</span> Új tétel hozzáadása
                             </button>
                         </div>
                     );
@@ -644,7 +729,12 @@ export default function ProductSelector({
                                     </p>
                                 )}
                                 <div data-guide-section className="scroll-mt-24">
-                                <GuidedHeading guided={guided} active={stage === 0} done={stage >= 1}>
+                                <GuidedHeading
+                                    guided={guided}
+                                    active={stage === 0}
+                                    done={stage >= 1}
+                                    hint="Kattintson a kiválasztott termék kártyájára. Ha többféle terméket szeretne, vagy másnak is rendel és külön csomagolva kéri, a tétel befejezése után új tételként felveheti."
+                                >
                                     Válasszon terméket!
                                 </GuidedHeading>
 
@@ -724,7 +814,12 @@ export default function ProductSelector({
                                 </div>
 
                                 {showQuantityStep && <div data-guide-section className="mt-6 scroll-mt-24">
-                                    <GuidedHeading guided={guided} active={stage === 1} done={stage >= 2}>
+                                    <GuidedHeading
+                                        guided={guided}
+                                        active={stage === 1}
+                                        done={stage >= 2}
+                                        hint="A + és − gombokkal állíthatja be, hány darabot szeretne ebből a termékből. Ha megvan, nyomja meg a Tovább gombot."
+                                    >
                                         Adja meg a mennyiséget!
                                     </GuidedHeading>
 
@@ -787,7 +882,12 @@ export default function ProductSelector({
                                 </div>}
 
                                 {showPackagingStep && <div data-guide-section className="mt-6 scroll-mt-24">
-                                    <GuidedHeading guided={guided} active={stage === 2} done={stage >= 3}>
+                                    <GuidedHeading
+                                        guided={guided}
+                                        active={stage === 2}
+                                        done={stage >= 3}
+                                        hint="Ennél a mennyiségnél Ön választhatja meg, hogyan csomagoljuk be a rendelését. Kattintson az Önnek megfelelő módra, majd nyomja meg a Tovább gombot."
+                                    >
                                         Válasszon csomagolási módot!
                                     </GuidedHeading>
 
@@ -860,10 +960,28 @@ export default function ProductSelector({
                                             );
                                         })}
                                     </div>
+
+                                    {guided && stage === 2 && (
+                                        <div className="mt-5 flex justify-center">
+                                            <button
+                                                type="button"
+                                                disabled={item.selectedPackageId === null}
+                                                onClick={() => updateItem(index, { packagingConfirmed: true })}
+                                                className="rounded-lg bg-[rgb(67,133,45)] px-8 py-3 text-base font-semibold text-white transition hover:brightness-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:brightness-100"
+                                            >
+                                                Tovább
+                                            </button>
+                                        </div>
+                                    )}
                                 </div>}
 
                                 {showNoteStep && <div data-guide-section className="mt-6 scroll-mt-24">
-                                    <GuidedHeading guided={guided} active={stage === 3} done={stage >= 4}>
+                                    <GuidedHeading
+                                        guided={guided}
+                                        active={stage === 3}
+                                        done={!!item.noteConfirmed}
+                                        hint="Ha van külön kérése, írja ide, és azt is megadhatja, milyen méretű csirkét szeretne. Ha más nevében is rendel, és külön csomagoltatná, vegyen fel hozzá külön tételt, és a megjegyzésbe írja be, kinek a csomagja. Ha nincs különleges kívánsága, nyugodtan hagyja így, és lépjen tovább."
+                                    >
                                         {noteLabel}
                                     </GuidedHeading>
 
@@ -933,22 +1051,36 @@ export default function ProductSelector({
 
                                     {guided ? (
                                         <div className="flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+                                            {item.completedOnce ? (
+                                                // Már kitöltött, csak áttekintésre lenyitott tétel.
+                                                <button
+                                                    onClick={() => finishItem(index, "bottom")}
+                                                    type="button"
+                                                    className="rounded-lg border-2 border-[rgb(67,133,45)] bg-[rgb(67,133,45)] px-6 py-3 text-base font-semibold text-white transition hover:brightness-95"
+                                                >
+                                                    ✓ Tétel összecsukása
+                                                </button>
+                                            ) : onFinishOrder && (
+                                                <button
+                                                    onClick={() => {
+                                                        finishItem(index, "bottom");
+                                                        onFinishOrder?.();
+                                                    }}
+                                                    type="button"
+                                                    className="rounded-lg border-2 border-[rgb(67,133,45)] bg-[rgb(67,133,45)] px-6 py-3 text-base font-semibold text-white transition hover:brightness-95"
+                                                >
+                                                    ✓ Előrendelés befejezése
+                                                </button>
+                                            )}
                                             <button
                                                 onClick={() => {
-                                                    finishItem(index, "bottom");
-                                                    onFinishOrder?.();
+                                                    finishItem(index, "bottom", true);
+                                                    onAddItem?.();
                                                 }}
-                                                type="button"
-                                                className="rounded-lg bg-[rgb(67,133,45)] px-6 py-3 text-base font-semibold text-white transition hover:brightness-95"
-                                            >
-                                                ✓ Előrendelés befejezése
-                                            </button>
-                                            <button
-                                                onClick={() => finishItem(index, "bottom", true)}
                                                 type="button"
                                                 className="rounded-lg border-2 border-[rgb(138,115,85)] px-6 py-3 text-base font-semibold text-[rgb(138,115,85)] transition hover:bg-[rgb(138,115,85)] hover:text-white"
                                             >
-                                                + További termék hozzáadása
+                                                <span className="-mr-0.5 text-2xl font-bold leading-none align-[-0.1em]">+</span> További termék hozzáadása
                                             </button>
                                         </div>
                                     ) : (

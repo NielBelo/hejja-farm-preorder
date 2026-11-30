@@ -12,6 +12,7 @@ export default function GuidedHeading({
     done = false,
     className = "text-center text-xl font-semibold text-gray-700",
     marginClass = "mb-4",
+    hint,
     children,
 }: {
     as?: "h2" | "h3";
@@ -20,6 +21,8 @@ export default function GuidedHeading({
     done?: boolean;
     className?: string;
     marginClass?: string;
+    /** Kisebb betűs magyarázat az utasítás alatt; csak a még kitöltendő (aktív) lépésnél látszik. */
+    hint?: string;
     children: ReactNode;
 }) {
     if (!guided) {
@@ -41,6 +44,11 @@ export default function GuidedHeading({
                     />
                 )}
             </Tag>
+            {active && hint && (
+                <p className="mt-1 text-center text-sm font-normal leading-snug text-gray-600 sm:text-base">
+                    {hint}
+                </p>
+            )}
         </div>
     );
 }
