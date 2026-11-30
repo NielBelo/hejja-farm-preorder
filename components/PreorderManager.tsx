@@ -539,7 +539,7 @@ export default function PreorderManager({
 
     return (
         <>
-            {season && (
+            {season && !(season.time_window_end && new Date(season.time_window_end).getTime() <= Date.now()) && (
                     <div className="mb-10">
                       <CountdownCard
                         startDate={season?.time_window_start}
@@ -683,7 +683,7 @@ export default function PreorderManager({
                         active={!termsAccepted}
                         done={termsAccepted}
                         className="text-center text-xl font-semibold text-gray-700"
-                        hint="Kérjük, olvassa át a feltételeket, jelölje be az elfogadást, és utána véglegesítheti a rendelését. Mielőtt ezt megtenné, bármikor átnézheti a rendelését: a fenti tételek sávjára kattintva megnyithatja, és módosíthatja az adatait, a sáv végén lévő kuka ikonnal pedig törölheti a tételt."
+                        hint="A rendelés leadásához olvassa el és fogadja el a szerződési feltételeket. A véglegesítés előtt bármikor ellenőrizheti a tételeket: kattintson az adott tételre az adatok módosításához, vagy használja a sor végén található kuka ikont a tétel törléséhez."
                     >
                         Fogadja el a szerződési feltételeket, majd véglegesítse a rendelést!
                     </GuidedHeading>

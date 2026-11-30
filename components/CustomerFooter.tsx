@@ -20,7 +20,7 @@ export default function CustomerFooter() {
         <span className="hidden text-gray-300 lg:inline">·</span>
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
           <MapPinIcon className="h-4 w-4 shrink-0 text-gray-400" />
-          Hódmezővásárhely-Kútvölgy, Tanya 1132.
+          Hódmezővásárhely - Kútvölgy, Bem József utca 5-9
         </span>
         <span className="hidden text-gray-300 lg:inline">·</span>
         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">

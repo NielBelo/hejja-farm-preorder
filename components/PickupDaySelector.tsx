@@ -98,7 +98,7 @@ export default function PickupDaySelector({
                 active={selectedPickupDayId === null}
                 done={selectedPickupDayId !== null}
                 marginClass=""
-                hint="Kattintson arra a napra, amelyiken Önnek a legkényelmesebb átvenni a rendelését."
+                hint="Válassza ki azt a napot, amelyen a legkényelmesebben át tudja venni a rendelését."
             >
                 Válasszon átvételi napot!
             </GuidedHeading>

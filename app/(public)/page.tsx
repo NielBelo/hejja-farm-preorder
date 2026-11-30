@@ -43,7 +43,7 @@ export default function HomePage() {
       <div className="mt-8 flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 border-t border-gray-600/20 pt-6 text-sm text-gray-600">
         <span className="inline-flex items-center gap-1">
           <MapPinIcon className="h-4 w-4" />
-          Hódmezővásárhely-Kútvölgy, Tanya 1132.
+          Hódmezővásárhely - Kútvölgy, Bem József utca 5-9
         </span>
         <span className="hidden sm:inline">·</span>
         <span className="inline-flex items-center gap-1">

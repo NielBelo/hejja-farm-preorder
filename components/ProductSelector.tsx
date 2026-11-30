@@ -152,7 +152,7 @@ export default function ProductSelector({
     initialItems,
     collapseAllSignal,
     onItemOpen,
-    noteLabel = "Opcionális megjegyzés a csomaghoz",
+    noteLabel = "Megjegyzés a csomaghoz (nem kötelező)",
     sizeAvailability = null,
     productPrices,
 }: ProductSelectorProps) {
@@ -733,7 +733,7 @@ export default function ProductSelector({
                                     guided={guided}
                                     active={stage === 0}
                                     done={stage >= 1}
-                                    hint="Kattintson a kiválasztott termék kártyájára. Ha többféle terméket szeretne, vagy másnak is rendel és külön csomagolva kéri, a tétel befejezése után új tételként felveheti."
+                                    hint="Válassza ki a kívánt terméket. Ha többféle terméket szeretne, vagy más személynek külön csomagot kér, a jelenlegi tétel befejezése után új tételként adhatja hozzá."
                                 >
                                     Válasszon terméket!
                                 </GuidedHeading>
@@ -818,7 +818,7 @@ export default function ProductSelector({
                                         guided={guided}
                                         active={stage === 1}
                                         done={stage >= 2}
-                                        hint="A + és − gombokkal állíthatja be, hány darabot szeretne ebből a termékből. Ha megvan, nyomja meg a Tovább gombot."
+                                        hint="A + és − gombokkal állítsa be, hány darabot szeretne ebből a termékből. Ezután válassza a „Tovább” gombot."
                                     >
                                         Adja meg a mennyiséget!
                                     </GuidedHeading>
@@ -980,7 +980,7 @@ export default function ProductSelector({
                                         guided={guided}
                                         active={stage === 3}
                                         done={!!item.noteConfirmed}
-                                        hint="Ha van külön kérése, írja ide, és azt is megadhatja, milyen méretű csirkét szeretne. Ha más nevében is rendel, és külön csomagoltatná, vegyen fel hozzá külön tételt, és a megjegyzésbe írja be, kinek a csomagja. Ha nincs különleges kívánsága, nyugodtan hagyja így, és lépjen tovább."
+                                        hint="Itt adhatja meg az egyedi kéréseit, és azt is, milyen méretű csirkét szeretne. Ha más nevében rendel, és külön csomagolást kér, vegyen fel számára külön tételt, majd a megjegyzésben írja meg, kinek készül a csomag. Ha nincs külön kérése, hagyja üresen a mezőt, és lépjen tovább."
                                     >
                                         {noteLabel}
                                     </GuidedHeading>
