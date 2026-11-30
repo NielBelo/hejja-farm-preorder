@@ -19,9 +19,9 @@ const INFO_ITEMS = [
     },
     {
         icon: ArchiveBoxIcon,
-        tone: "bg-[#F0F5EB] text-[rgb(67,133,45)]",
+        tone: "bg-[#E0EED4] text-[rgb(67,133,45)]",
         label: "Névtelenül megmarad",
-        text: "A korábbi rendeléseid tartalma statisztikai célból. A rendelésekből nem derül ki, ki adta le őket.",
+        text: "A korábbi rendeléseid tartalma statisztikai célból megmarad, de a rendelésekből nem derül ki, hogy ki adta le őket.",
     },
     {
         icon: NoSymbolIcon,
@@ -62,31 +62,38 @@ export default function DeleteAccountSection() {
     return (
         <section
             aria-labelledby="delete-account-title"
-            className="mx-auto mt-8 w-full max-w-4xl rounded-2xl border border-red-200 bg-red-50/60 p-6 sm:p-8"
+            className="mx-auto mt-8 w-full max-w-4xl overflow-hidden rounded-2xl border border-[#D4CCBE] bg-[#F4EFE6] p-6 shadow-sm sm:p-8"
         >
-            <div className="flex items-center gap-3">
-                <ExclamationTriangleIcon className="h-7 w-7 shrink-0 text-red-600" aria-hidden="true" />
-                <h2 id="delete-account-title" className="text-xl font-semibold text-gray-800">
-                    Fiók törlése
-                </h2>
+            <div className="flex items-center gap-4">
+                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-100 text-red-600">
+                    <ExclamationTriangleIcon className="h-6 w-6" aria-hidden="true" />
+                </span>
+                <div>
+                    <h2 id="delete-account-title" className="text-xl font-bold text-gray-800">
+                        Fiók törlése
+                    </h2>
+                    <p className="mt-0.5 text-base leading-6 text-[rgb(108,90,66)]">
+                        A fiók törlése végleges, a művelet nem vonható vissza.
+                    </p>
+                </div>
             </div>
-            <p className="mt-2 text-base leading-6 text-gray-600">
-                A fiók törlése végleges, a művelet nem vonható vissza.
-            </p>
+            <div className="mt-5 border-t border-[#D4CCBE]" />
 
             <ul className="mt-5 grid gap-4 sm:grid-cols-3">
                 {INFO_ITEMS.map(({ icon: Icon, tone, label, text }) => (
-                    <li key={label} className="rounded-xl bg-white/80 p-4 ring-1 ring-black/5">
-                        <span className={`inline-flex h-9 w-9 items-center justify-center rounded-lg ${tone}`}>
-                            <Icon className="h-5 w-5" aria-hidden="true" />
-                        </span>
-                        <p className="mt-3 text-base font-semibold text-gray-800">{label}</p>
-                        <p className="mt-1 text-base leading-6 text-gray-600">{text}</p>
+                    <li key={label} className="rounded-xl border border-[#D4CCBE] bg-white p-4">
+                        <div className="flex items-center gap-3">
+                            <span className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg ${tone}`}>
+                                <Icon className="h-5 w-5" aria-hidden="true" />
+                            </span>
+                            <p className="text-base font-bold text-gray-800">{label}</p>
+                        </div>
+                        <p className="mt-3 text-base leading-6 text-gray-600">{text}</p>
                     </li>
                 ))}
             </ul>
 
-            <div className="mt-6 flex justify-end">
+            <div className="mt-6 flex justify-end border-t border-[#D4CCBE] pt-5">
                 <button
                     type="button"
                     onClick={() => setOpen(true)}

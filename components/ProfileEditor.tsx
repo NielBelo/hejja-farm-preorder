@@ -395,11 +395,16 @@ export default function ProfileEditor({
             <div
                 className="
                     relative overflow-hidden
-                    rounded-2xl border border-gray-200
-                    bg-white shadow-md
+                    rounded-2xl border border-[#C4B49D]
+                    bg-[#FAF8F3] shadow-lg
                 "
             >
                 <SecurityPattern />
+                <GuillocheRosette />
+                <div
+                    className="pointer-events-none absolute inset-1.5 z-30 rounded-[0.85rem] border border-[rgb(67,133,45)]/30"
+                    aria-hidden="true"
+                />
 
                 {/* TELJES KÁRTYATARTALOM */}
                 <div className="relative z-10 p-7 sm:p-10">
@@ -410,7 +415,8 @@ export default function ProfileEditor({
                             relative z-20
                             -mx-7 -mt-7 mb-7
                             flex flex-col gap-4
-                            bg-[#F0F5EB]
+                            bg-[#E0EED4]
+                            border-b border-[rgb(67,133,45)]/25
                             px-7 py-6
                             sm:-mx-10 sm:-mt-10 sm:px-10
                             sm:flex-row
@@ -427,13 +433,13 @@ export default function ProfileEditor({
                                     items-center justify-center
                                     rounded-xl
                                     border-2
-                                    border-2 border-gray-400
+                                    border-2 border-[rgb(67,133,45)]
                                     bg-white
                                 "
                             >
                                 <svg
                                     viewBox="0 0 64 64"
-                                    className="h-11 w-11 text-gray-600"
+                                    className="h-11 w-11 text-[rgb(67,133,45)]"
                                     fill="none"
                                     stroke="currentColor"
                                     strokeWidth="2.4"
@@ -460,8 +466,8 @@ export default function ProfileEditor({
                             <div>
                                 <div
                                     className="
-                                        text-2xl font-semibold
-                                        tracking-wide text-gray-800
+                                        text-2xl font-bold
+                                        tracking-wide text-[#3F6B31]
                                     "
                                 >
                                     {savedProfile.last_name.toUpperCase()}{" "}
@@ -472,7 +478,7 @@ export default function ProfileEditor({
                                     className="
                                         mt-1 text-base font-medium
                                         uppercase tracking-[0.18em]
-                                        text-gray-400
+                                        text-[rgb(138,115,85)]
                                     "
                                 >
                                     Héjja Ökofarm vásárlói adatlap
@@ -487,13 +493,12 @@ export default function ProfileEditor({
                                 className="
                                     flex items-center
                                     justify-center gap-2
-                                    rounded-lg border
-                                    border-[rgb(67,133,45)]/40
-                                    bg-white px-5 py-3
+                                    rounded-lg
+                                    bg-[rgb(67,133,45)] px-5 py-3
                                     text-base font-semibold
-                                    text-[rgb(67,133,45)]
+                                    text-white shadow-sm
                                     transition
-                                    hover:bg-[#F0F5EB]
+                                    hover:opacity-90
                                 "
                             >
                                 <PencilSquareIcon className="h-5 w-5" />
@@ -570,11 +575,11 @@ export default function ProfileEditor({
                                 className="
                                     flex items-center gap-2
                                     rounded-lg
-                                    border border-gray-300
+                                    border border-[#C4B49D]
                                     bg-white px-5 py-3
                                     text-base font-semibold
-                                    text-gray-600
-                                    transition hover:bg-gray-50
+                                    text-[rgb(108,90,66)]
+                                    transition hover:bg-[#F0F5EB]
                                     disabled:opacity-50
                                 "
                             >
@@ -669,23 +674,23 @@ function InfoField({
     value: string;
 }) {
     return (
-        <div className="pb-4">
+        <div className="border-b border-[#D4CCBE] pb-4">
             <div className="mb-2 flex items-center gap-2">
-                <span className="text-[rgb(67,133,45)]">
+                <span className="inline-flex rounded-md bg-[#E0EED4] p-1.5 text-[rgb(67,133,45)] [&>svg]:h-5 [&>svg]:w-5">
                     {icon}
                 </span>
 
                 <span
                     className="
                         text-base font-medium uppercase
-                        tracking-wider text-gray-400
+                        tracking-wider text-[rgb(108,90,66)]
                     "
                 >
                     {label}
                 </span>
             </div>
 
-            <div className="pl-8 text-lg font-medium text-gray-800">
+            <div className="pl-10 text-lg font-semibold text-gray-900">
                 {value}
             </div>
         </div>
@@ -745,7 +750,7 @@ function EditProfile({
                     required
                 />
 
-                <div className="mt-2 text-base leading-6 text-gray-400">
+                <div className="mt-2 text-base leading-6 text-gray-500">
                     Módosítás esetén megerősítő e-mailt küldünk
                     az új címre.
                 </div>
@@ -831,7 +836,7 @@ function EditProfile({
                                     Jelszó módosítása
                                 </div>
 
-                                <div className="text-base text-gray-400">
+                                <div className="text-base text-gray-500">
                                     Az új jelszó legalább 6 karakter legyen.
                                 </div>
                             </div>
@@ -1145,27 +1150,27 @@ function SecurityBarcode({
     );
 
     return (
-        <div className="pb-4">
+        <div className="border-b border-[#D4CCBE] pb-4">
 
             {/* FEJLÉC */}
             <div className="mb-2 flex items-center gap-2">
-                <span className="text-[rgb(67,133,45)]">
-                    <LockClosedIcon className="h-6 w-6" />
+                <span className="inline-flex rounded-md bg-[#E0EED4] p-1.5 text-[rgb(67,133,45)]">
+                    <LockClosedIcon className="h-5 w-5" />
                 </span>
 
                 <span
                     className="
                         text-base font-medium uppercase
-                        tracking-wider text-gray-400
+                        tracking-wider text-[rgb(108,90,66)]
                     "
                 >
                     Jelszó
                 </span>
             </div>
 
-            <div className="pl-8">
+            <div className="pl-10">
 
-                <div className="mb-2 text-base text-gray-400">
+                <div className="mb-2 text-base text-gray-500">
                     A jelszó biztonsági okból nem jeleníthető meg.
                 </div>
 
@@ -1206,9 +1211,9 @@ function FarmVerificationMark() {
                 className="
                     flex items-center gap-2
                     rounded-lg
-                    border border-[rgb(67,133,45)]/20
-                    bg-white/85
-                    px-2.5 py-2
+                    border-2 border-[#C4B49D]
+                    bg-[#E0EED4]
+                    px-3 py-2.5 shadow-sm
                 "
             >
                 <Image
@@ -1225,9 +1230,9 @@ function FarmVerificationMark() {
                 <div>
                     <div
                         className="
-                            text-sm font-semibold
+                            text-sm font-bold
                             uppercase tracking-[0.12em]
-                            text-gray-700
+                            text-[#3F6B31]
                         "
                     >
                         Héjja Ökofarm
@@ -1241,7 +1246,9 @@ function FarmVerificationMark() {
                             text-[rgb(67,133,45)]
                         "
                     >
-                        <CheckIcon className="h-2.5 w-2.5" />
+                        <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[rgb(67,133,45)] text-white">
+                            <CheckIcon className="h-2.5 w-2.5" />
+                        </span>
                         Hitelesítve
                     </div>
                 </div>
@@ -1260,6 +1267,12 @@ const SecurityPattern = memo(function SecurityPattern() {
                 text-[rgb(67,133,45)]
                 opacity-[0.09]
             "
+            style={{
+                maskImage: ROSETTE_MASK,
+                WebkitMaskImage: ROSETTE_MASK,
+                maskComposite: "intersect",
+                WebkitMaskComposite: "source-in",
+            }}
             viewBox="0 0 1000 500"
             preserveAspectRatio="none"
             fill="none"
@@ -1318,5 +1331,71 @@ const SecurityPattern = memo(function SecurityPattern() {
                 }
             )}
         </svg>
+    );
+});
+
+// Az oldalakról behúzódó guilloche-rozetták (a kártya overflow-hidden széle levágja a kilógó részt). A hullámminta a rozetták szélénél megáll (lásd SecurityPattern maszkja).
+// A rozetta külső köre a szélesség 47,5%-a, ezért a letakart sugár: size * 0,475.
+const ROSETTES = [
+    { x: "0%", y: "58%", size: 280, petals: 18, petalRy: 30, rings: [20, 40, 60, 80, 95] },
+    { x: "100%", y: "100%", size: 460, petals: 16, petalRy: 38, rings: [18, 38, 58, 78, 95] },
+];
+
+const ROSETTE_MASK = ROSETTES.map(
+    ({ x, y, size }) =>
+        `radial-gradient(circle ${size * 0.475}px at ${x} ${y}, transparent calc(${size * 0.475}px - 0.5px), #000 ${size * 0.475}px)`
+).join(", ");
+
+const GuillocheRosette = memo(function GuillocheRosette() {
+    return (
+        <>
+            {ROSETTES.map(({ x, y, size, petals, petalRy, rings }, rosetteIndex) => (
+                <svg
+                    key={rosetteIndex}
+                    className="
+                        pointer-events-none
+                        absolute z-0
+                        text-[rgb(67,133,45)]
+                        opacity-[0.12]
+                    "
+                    style={{
+                        left: x,
+                        top: y,
+                        width: size,
+                        height: size,
+                        transform: "translate(-50%, -50%)",
+                    }}
+                    viewBox="-100 -100 200 200"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="0.6"
+                    aria-hidden="true"
+                >
+                    {Array.from({ length: petals }).map((_, index) => (
+                        <ellipse
+                            key={index}
+                            rx="90"
+                            ry={petalRy}
+                            transform={`rotate(${(index * 180) / petals})`}
+                        />
+                    ))}
+                    {rings.map((radius) => (
+                        <circle key={radius} r={radius} />
+                    ))}
+                    {/* Kitöltött közép: kisebb sziromsor és apró körök, ugyanazzal a vonallal. */}
+                    {Array.from({ length: petals }).map((_, index) => (
+                        <ellipse
+                            key={index}
+                            rx="46"
+                            ry={petalRy * 0.4}
+                            transform={`rotate(${(index * 180) / petals + 90 / petals})`}
+                        />
+                    ))}
+                    {[5, 10, 28].map((radius) => (
+                        <circle key={radius} r={radius} />
+                    ))}
+                </svg>
+            ))}
+        </>
     );
 });

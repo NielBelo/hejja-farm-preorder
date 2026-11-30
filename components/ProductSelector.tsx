@@ -15,7 +15,7 @@ import {
 import GuidedHeading from "@/components/GuidedHeading";
 import { scrollToActiveGuideStep } from "@/lib/guideScroll";
 import { MAX_QUANTITY_PER_ITEM } from "@/lib/orderLimits";
-import { getRemainingQuantity } from "@/lib/orderQuantity";
+import { getRemainingQuantity, getRequiredQuantity } from "@/lib/orderQuantity";
 import { getSizeRemaining, type SizeAvailability } from "@/lib/sizeAvailability";
 import { DEFAULT_SIZE_PREFERENCE, normalizeSizePreference, SIZE_PREFERENCES } from "@/lib/sizePreferences";
 
@@ -550,6 +550,11 @@ export default function ProductSelector({
 };
 
 
+    // Ha a már felvett tételek kimerítik a napi készletet, új tétel nem kezdhető.
+    const stockExhausted =
+        maxAvailableQuantity !== null &&
+        getRequiredQuantity(items) >= maxAvailableQuantity;
+
     return (
 
 
@@ -596,6 +601,8 @@ export default function ProductSelector({
                 const showFinishStep = stage >= GUIDE_STAGE_FINISHED;
 
                 if (isAddNewButton) {
+                    if (stockExhausted) return null;
+
                     // Egy másik tétel megnyitott (ellenőrző) nézetében a
                     // "+ Új tétel hozzáadása" gomb nem jelenik meg.
                     const openIndex = items.findIndex((other) => !other.collapsed);
@@ -1072,6 +1079,7 @@ export default function ProductSelector({
                                                     ✓ Előrendelés befejezése
                                                 </button>
                                             )}
+                                            {!stockExhausted && (
                                             <button
                                                 onClick={() => {
                                                     finishItem(index, "bottom", true);
@@ -1082,6 +1090,7 @@ export default function ProductSelector({
                                             >
                                                 <span className="-mr-0.5 text-2xl font-bold leading-none align-[-0.1em]">+</span> További termék hozzáadása
                                             </button>
+                                            )}
                                         </div>
                                     ) : (
                                         <div className="flex justify-center">

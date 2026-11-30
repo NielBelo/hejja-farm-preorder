@@ -9,8 +9,8 @@ export default function ProfilePrivacyNotice() {
 
     return (
         <>
-            <p className="text-lg leading-7 text-center text-gray-600">
-                <span className="font-medium text-gray-700">
+            <p className="text-lg leading-7 text-center text-gray-700">
+                <span className="font-semibold text-gray-800">
                     Az itt megjelenő személyes és kapcsolattartási adatokat a
                     Héjja Ökofarm a felhasználói fiók és az előrendelések
                     kezeléséhez, valamint kapcsolattartáshoz használja.

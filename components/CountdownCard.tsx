@@ -158,25 +158,25 @@ export default function CountdownCard({ startDate, endDate, seasonYear, seasonNa
   }
 
  return (
-  <div className={`mt-4 rounded-xl border p-5 ${green ? "border-[#516F43] bg-[#5F7F52] text-white shadow-sm" : "border-[#C4B49D] bg-[#FAF8F3] text-gray-700 shadow-sm"}`}>
+  <div className={`mt-4 rounded-xl border p-5 ${green ? "border-[#3F6B31] bg-gradient-to-br from-[#5C8A4A] via-[#4F7F3F] to-[#3F6B31] text-white shadow-lg ring-1 ring-inset ring-white/15" : "border-[#C4B49D] bg-[#FAF8F3] text-gray-700 shadow-sm"}`}>
 
     {seasonTitle && (
-      <h2 className={`mb-4 border-b pb-3 text-center text-xl font-bold ${green ? "border-white/30 text-white" : "border-[#D4CCBE] text-[#8A7355]"}`}>
+      <h2 className={`mb-4 border-b pb-3 text-center text-xl font-bold ${green ? "border-white/35 text-white drop-shadow-sm" : "border-[#D4CCBE] text-[#8A7355]"}`}>
         {seasonTitle}
       </h2>
     )}
 
-    <div className={`grid grid-cols-1 items-center gap-4 text-lg leading-6 sm:grid-cols-3 sm:gap-0 ${green ? "text-white/90" : "text-gray-600"}`}>
+    <div className={`grid grid-cols-1 items-center gap-4 text-lg leading-6 sm:grid-cols-3 sm:gap-0 ${green ? "text-white" : "text-gray-600"}`}>
       <div className="text-center">
-        <span className="font-semibold">Előrendelés kezdete:</span>
+        <span className={green ? "font-medium text-white/80" : "font-semibold"}>Előrendelés kezdete:</span>
         <br />
-        <span className="font-bold">{formatDate(start.toISOString())}</span>
+        <span className={green ? "text-xl font-extrabold" : "font-bold"}>{formatDate(start.toISOString())}</span>
       </div>
 
-      <div className={`text-center sm:border-x ${green ? "border-white/30" : "border-[#D4CCBE]"}`}>
-        <span className="font-semibold">Előrendelés vége:</span>
+      <div className={`text-center sm:border-x ${green ? "border-white/35" : "border-[#D4CCBE]"}`}>
+        <span className={green ? "font-medium text-white/80" : "font-semibold"}>Előrendelés vége:</span>
         <br />
-        <span className="font-bold">{formatDate(end.toISOString())}</span>
+        <span className={green ? "text-xl font-extrabold" : "font-bold"}>{formatDate(end.toISOString())}</span>
       </div>
 
       <div className={`text-center font-semibold ${green ? "text-white" : "text-gray-700"}`}>
