@@ -1,3 +1,4 @@
+import AutoHeightIframe from "@/components/AutoHeightIframe";
 type PreviewVariant = {
     label: string;
     html: string;
@@ -81,22 +82,20 @@ export default function EmailPreviewSwitcher({
                                         <p className="mb-2 text-center text-sm font-semibold text-gray-600">
                                             {variant.label}
                                         </p>
-                                        <iframe
+                                        <AutoHeightIframe
                                             title={`${preview.iframeTitle} - ${variant.label}`}
-                                            srcDoc={variant.html}
-                                            sandbox="allow-popups allow-popups-to-escape-sandbox"
+                                            html={variant.html}
                                             className="w-full rounded-xl border-0 bg-[#F3F6F0]"
-                                            style={{ height: preview.height }}
+                                            fallbackHeight={preview.height}
                                         />
                                     </div>
                                 ))}
                             </div>
-                        ) : <iframe
-                            title={preview.iframeTitle}
-                            srcDoc={preview.html}
-                            sandbox="allow-popups allow-popups-to-escape-sandbox"
+                        ) : <AutoHeightIframe
+                            title={preview.iframeTitle ?? ""}
+                            html={preview.html ?? ""}
                             className="w-full rounded-xl border-0 bg-[#F3F6F0]"
-                            style={{ height: preview.height }}
+                            fallbackHeight={preview.height}
                         />}
                     </div>
                 </div>

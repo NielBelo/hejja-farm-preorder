@@ -1,4 +1,5 @@
 import { buildSeasonLaunchEmail, type SeasonLaunchData } from "@/lib/email/seasonLaunch";
+import AutoHeightIframe from "@/components/AutoHeightIframe";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata = {
@@ -82,12 +83,10 @@ export default async function AdminSeasonLaunchNotificationPage() {
                             Mintaadat: nincs rögzített szezon, ezért az előnézet kitalált szezonadatokat mutat.
                         </p>
                     ) : null}
-                    <iframe
+                    <AutoHeightIframe
                         title="Szezonindítási értesítő e-mail"
-                        srcDoc={email.html}
-                        sandbox="allow-popups allow-popups-to-escape-sandbox"
+                        html={email.html}
                         className="w-full rounded-xl border-0 bg-[#F3F6F0]"
-                        style={{ height: 760 }}
                     />
                 </div>
             </div>
