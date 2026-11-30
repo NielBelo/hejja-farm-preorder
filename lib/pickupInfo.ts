@@ -14,7 +14,7 @@ import { isBekesCounty } from "@/lib/countyGroups";
 const BUDAPEST_TIME_ZONE = "Europe/Budapest";
 
 const BEKES_LOCATION =
-    "Kútvölgy Tanya 1132/A, Hódmezővásárhely - Héjja Ökofarm";
+    "Hódmezővásárhely - Kútvölgy, Bem József utca 5-9 - Héjja Ökofarm";
 const DEFAULT_LOCATION =
     "Hódmezővásárhely, Vámház u. 8/A - Albert Garden Kertészeti Áruda parkolójában";
 

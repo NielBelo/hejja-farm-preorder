@@ -29,7 +29,7 @@ function loadTsModule(absolutePath) {
 const { getPickupWindowInfo, getBacsKiskunPickupRangeInfo, isBekesCounty, isBacsKiskunCounty } =
     loadTsModule(path.join(__dirname, '../lib/pickupInfo.ts'));
 
-const BEKES_LOCATION = 'Kútvölgy Tanya 1132/A, Hódmezővásárhely - Héjja Ökofarm';
+const BEKES_LOCATION = 'Hódmezővásárhely - Kútvölgy, Bem József utca 5-9 - Héjja Ökofarm';
 const DEFAULT_LOCATION = 'Hódmezővásárhely, Vámház u. 8/A - Albert Garden Kertészeti Áruda parkolójában';
 
 const baseInput = {
