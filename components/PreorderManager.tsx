@@ -643,7 +643,7 @@ export default function PreorderManager({
             {isOrderingOpen && !showStartGate && (!guided || displayPickupDay !== null) && (
             <section className="mt-6 rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
                 <h2 className="mb-3 text-center text-xl font-semibold text-gray-700">
-                    Adja meg a rendelési tétel(eke)t!
+                    Rendelési tétel(ek)
                 </h2>
 
                 <ProductSelector

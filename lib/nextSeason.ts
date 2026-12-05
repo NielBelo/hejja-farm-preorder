@@ -1,9 +1,10 @@
-import { getOrderWindowEnd } from "@/lib/orderWindow";
+import { getOrderWindowEnd, getOrderWindowStart } from "@/lib/orderWindow";
 
 type SeasonRow = {
     year: number;
     season: string;
     time_window_end: string | null;
+    time_window_start?: string | null;
 };
 
 // A szezonok évszak-sorrendje egy éven belül (a season_parameters.season
@@ -56,10 +57,15 @@ export function getNextSeasonLabel(seasons: SeasonRow[], now = new Date()): stri
 
             const slot = { year: row.year, index };
             const end = getOrderWindowEnd(row.time_window_end);
-            // Lezárt: az évszaka a mai időszakhoz képest múltbeli (akkor is,
-            // ha az előrendelési ablaka valamiért még nyitva van, vagy nincs
-            // zárási dátuma), vagy az ablaka már lejárt.
-            const closed = compare(slot, present) < 0 || (end !== null && end < now);
+            const start = getOrderWindowStart(row.time_window_start);
+            // Lezárt: az évszaka múltbeli, az ablaka lejárt, vagy a mai
+            // időszakra eső szezon ablaka már elkezdődött (vagy nincs
+            // kezdete) - egy jelenlegi, már nyitott/inaktivált szezon nem
+            // lehet a "következő". Csak a még meg nem nyílt szezon az.
+            const closed =
+                compare(slot, present) < 0 ||
+                (end !== null && end < now) ||
+                (compare(slot, present) === 0 && !(start !== null && start > now));
             return { slot, closed };
         })
         .filter((row): row is { slot: SeasonSlot; closed: boolean } => row !== null);

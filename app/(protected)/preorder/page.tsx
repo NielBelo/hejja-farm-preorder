@@ -69,7 +69,7 @@ export default async function PreorderPage() {
   // A következő szezon a zárt időszak dobozához (nem törölt szezonok alapján).
   const { data: seasonRows } = await supabase
     .from("season_parameters")
-    .select("year, season, time_window_end")
+    .select("year, season, time_window_start, time_window_end")
     .is("archived_at", null);
   const nextSeasonLabel = getNextSeasonLabel(seasonRows ?? []);
 
