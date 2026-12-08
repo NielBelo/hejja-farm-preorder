@@ -34,7 +34,7 @@ test('limit is never below 1 and null means no day limit', () => {
     assert.equal(getRemainingQuantity([saved(5)], 0, null), 100);
 });
 
-// Átvételi nap váltás: a usePickupDayChange `requiredQuantity > available_stock` esetén utasít el.
+// Átvételi nap váltás: ha a szükséges mennyiség nagyobb a szabad készletnél, a tételek törlődnek (lib/pickupDayChange.ts).
 const fitsOnDay = (items, availableStock) => !(getRequiredQuantity(items) > availableStock);
 
 test('a 5 db order fits a day with exactly 5 free, with the placeholder present', () => {
@@ -53,11 +53,4 @@ test('the placeholder does not add to the required quantity', () => {
 test('several real items add up, and a touched placeholder counts', () => {
     assert.equal(getRequiredQuantity([saved(2), saved(3), placeholder]), 5);
     assert.equal(getRequiredQuantity([saved(2), { selectedProductId: null, quantity: 4, touched: true }]), 6);
-});
-
-test('both edit components use the shared required-quantity helper', () => {
-    for (const file of ['../components/OrderActions.tsx', '../components/admin/AdminOrderCard.tsx']) {
-        const src = fs.readFileSync(path.join(__dirname, file), 'utf8');
-        assert.match(src, /const requiredQuantity = getRequiredQuantity\(editedItems\);/);
-    }
 });

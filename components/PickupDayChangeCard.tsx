@@ -28,8 +28,7 @@ function getStockStatus(availableStock: number) {
     };
 }
 
-// Az "Átvételi nap módosítása" összecsukható kártya és a hozzá tartozó
-// figyelmeztető modál. Az Előzmények oldal és az admin rendelésszerkesztés
+// Az "Átvételi nap módosítása" összecsukható kártya. Az Előzmények oldal és az admin rendelésszerkesztés
 // is ugyanezt a megjelenést és viselkedést használja.
 export default function PickupDayChangeCard({
     isOpen,
@@ -41,8 +40,6 @@ export default function PickupDayChangeCard({
     seasonStartDate,
     seasonEndDate,
     bypassWindow = false,
-    insufficientStockDay,
-    onDismissInsufficientStock,
 }: {
     isOpen: boolean;
     onToggle: () => void;
@@ -53,8 +50,6 @@ export default function PickupDayChangeCard({
     seasonStartDate?: string | null;
     seasonEndDate?: string | null;
     bypassWindow?: boolean;
-    insufficientStockDay: PickupDay | null;
-    onDismissInsufficientStock: () => void;
 }) {
     const stockStatus = getStockStatus(
         pickupDayForDisplay?.available_stock ?? 0
@@ -62,34 +57,6 @@ export default function PickupDayChangeCard({
 
     return (
         <>
-            {insufficientStockDay && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-                    <div className="w-full max-w-lg rounded-xl bg-white p-8 shadow-xl">
-
-                        <h2 className="text-2xl font-semibold text-gray-800">
-                            Figyelem!
-                        </h2>
-
-                        <p className="mt-4 text-lg leading-7 text-gray-600">
-                            A kiválasztott napon nincs elegendő készlet a rendelés
-                            jelenlegi mennyiségéhez, ezért a rendelés nem
-                            helyezhető át erre a napra.
-                        </p>
-
-                        <div className="mt-8 flex justify-end">
-                            <button
-                                type="button"
-                                onClick={onDismissInsufficientStock}
-                                className="rounded-lg border border-gray-300 px-5 py-3 text-base font-semibold text-gray-700 hover:bg-gray-100"
-                            >
-                                Mégse
-                            </button>
-                        </div>
-
-                    </div>
-                </div>
-            )}
-
             {/* Átvételi nap módosítása - önálló rendelési beállítás, nem tétel */}
             <div className="mb-4 overflow-hidden rounded-xl border border-[rgb(138,115,85)] bg-white">
                 <div

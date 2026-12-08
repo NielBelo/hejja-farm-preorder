@@ -37,12 +37,16 @@ export function getSizeRemaining(
     return Math.max(0, limit - used);
 }
 
+/** Egy méret, amelyből a tételekben szereplőnél kevesebb rendelhető. */
+export type SizeShortage = { size: "small" | "large"; available: number };
+
 export type SizeFitResult<T> = {
     items: T[];
     /** Hány tétel mennyisége csökkent a keretre. */
     reducedCount: number;
     /** Hány tétel maradt ki, mert az adott méretből már nem maradt hely. */
     removedCount: number;
+    shortages: SizeShortage[];
     changed: boolean;
 };
 
@@ -63,6 +67,7 @@ export function fitItemsToSizeAvailability<T extends SizeItem>(
     const fitted: T[] = [];
     let reducedCount = 0;
     let removedCount = 0;
+    const short = new Map<SizeShortage["size"], number>();
 
     for (const item of items) {
         const isPlaceholder = item.selectedProductId === null && !item.touched;
@@ -75,6 +80,10 @@ export function fitItemsToSizeAvailability<T extends SizeItem>(
         }
 
         const remaining = Math.max(0, limit - used[key]);
+
+        if (item.quantity > remaining) {
+            short.set(key, limit);
+        }
 
         if (remaining === 0) {
             removedCount += 1;
@@ -97,6 +106,10 @@ export function fitItemsToSizeAvailability<T extends SizeItem>(
         items: hasRealItems ? fitted : [],
         reducedCount,
         removedCount,
+        // Rögzített sorrend: előbb a kisebb, aztán a nagyobb méret.
+        shortages: (["small", "large"] as const).flatMap((size) =>
+            short.has(size) ? [{ size, available: short.get(size)! }] : [],
+        ),
         changed: reducedCount + removedCount > 0,
     };
 }

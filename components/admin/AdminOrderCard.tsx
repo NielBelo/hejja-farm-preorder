@@ -14,12 +14,13 @@ import AdminRestoreOrder from "@/components/admin/AdminRestoreOrder";
 import PickupDateStatus from "@/components/admin/PickupDateStatus";
 import ProductSelector from "@/components/ProductSelector";
 import PickupDayChangeCard from "@/components/PickupDayChangeCard";
+import PickupDayChangeDialog from "@/components/PickupDayChangeDialog";
+import { getSizeAvailabilityForDay, type SizeAvailabilityRow } from "@/lib/pickupDayChange";
 import { createClient } from "@/lib/supabase/client";
 import { useOrderActionsManager } from "@/components/OrderActionsManager";
 import { usePickupDayChange, type PickupDay } from "@/lib/usePickupDayChange";
 import { updateAdminOrder } from "@/app/(protected)/admin/orders/actions";
 import { normalizeSizePreference } from "@/lib/sizePreferences";
-import { getRequiredQuantity } from "@/lib/orderQuantity";
 import { BACS_KISKUN_NOTE_LABEL } from "@/lib/countyGroups";
 
 type Product = {
@@ -257,9 +258,85 @@ export default function AdminOrderCard({
         0
     );
 
+    // ------------------------------------------------------------
+    // Átvételi nap módosítása
+    //
+    // Ugyanaz a logika, mint az Előzmények oldal rendelésmódosításánál
+    // (lib/pickupDayChange.ts).
+    // ------------------------------------------------------------
+    const {
+        selectedPickupDayId,
+        pickupDayCardOpen,
+        collapseAllSignal,
+        pendingChange,
+        adjustedItems,
+        pickupDaysForPicker,
+        pickupDayForDisplay,
+        pickupDayChanged,
+        handleTogglePickupDayCard,
+        requestPickupDayChange,
+        confirmPickupDayChange,
+        cancelPickupDayChange,
+        closePickupDayCard,
+        reset: resetPickupDaySelection,
+    } = usePickupDayChange<EditedOrderItem>({
+        pickupDayId: order.pickup_day_id,
+        // Csak a rendelés saját szezonjának napjai választhatók.
+        pickupDays: pickupDays.filter(
+            (day) => day.season_parameter_id === order.season_parameter_id
+        ),
+        originalQuantity,
+    });
+
+    // Méretkeret: ugyanúgy korlátozza az admint, mint a vásárlót. A
+    // szerkesztés indításakor és minden napváltáskor frissen kérjük le.
+    const [sizeRows, setSizeRows] = useState<SizeAvailabilityRow[]>([]);
+
+    const loadSizeRows = async () => {
+        const { data, error } = await supabase.rpc("get_pickup_day_size_availability");
+
+        if (error) {
+            console.error("Méretkeret lekérési hiba:", error);
+            setSaveError("A méretkeret lekérése sikertelen, kérjük, próbálja újra.");
+            return null;
+        }
+
+        const rows = (data ?? []) as SizeAvailabilityRow[];
+        setSizeRows(rows);
+        return rows;
+    };
+
+    const sizeAvailability = getSizeAvailabilityForDay(
+        sizeRows,
+        selectedPickupDayId,
+        order.pickup_day_id,
+        items
+    );
+
+    const handleSelectDay = async (day: PickupDay) => {
+        setSaveError(null);
+
+        const rows = await loadSizeRows();
+        if (!rows) return;
+
+        requestPickupDayChange(
+            day,
+            editedItems,
+            getSizeAvailabilityForDay(
+                rows,
+                day.id,
+                order.pickup_day_id,
+                items
+            )
+        );
+    };
+
+    // Napváltás után az új nap készlete a korlát.
     const maxAvailableQuantity = isDunavecse
         ? null
-        : (order.pickup_days.available_stock ?? 0) + originalQuantity;
+        : selectedPickupDayId === order.pickup_day_id
+          ? (order.pickup_days.available_stock ?? 0) + originalQuantity
+          : pickupDayForDisplay?.available_stock ?? 0;
 
     const stockStatus =
         maxAvailableQuantity === null
@@ -282,38 +359,6 @@ export default function AdminOrderCard({
                     iconClass:
                         "text-[rgb(67,133,45)]",
                 };
-
-    // ------------------------------------------------------------
-    // Átvételi nap módosítása
-    //
-    // Ugyanaz a logika, mint az Előzmények oldal rendelésmódosításánál:
-    // az összes szerkesztett tétel mennyiségét kell figyelembe venni
-    // annak eldöntéséhez, hogy az új napon elfér-e a rendelés.
-    // ------------------------------------------------------------
-    const requiredQuantity = getRequiredQuantity(editedItems);
-
-    const {
-        selectedPickupDayId,
-        pickupDayCardOpen,
-        collapseAllSignal,
-        insufficientStockDay,
-        pickupDaysForPicker,
-        pickupDayForDisplay,
-        pickupDayChanged,
-        handleTogglePickupDayCard,
-        handleSelectPickupDay,
-        closePickupDayCard,
-        dismissInsufficientStock,
-        reset: resetPickupDaySelection,
-    } = usePickupDayChange({
-        pickupDayId: order.pickup_day_id,
-        // Csak a rendelés saját szezonjának napjai választhatók.
-        pickupDays: pickupDays.filter(
-            (day) => day.season_parameter_id === order.season_parameter_id
-        ),
-        originalQuantity,
-        requiredQuantity,
-    });
 
     // ------------------------------------------------------------
     // Érintetlen üres "Új tétel"
@@ -608,6 +653,7 @@ export default function AdminOrderCard({
         setEmailWarning(null);
         setEditedItems(initialItems);
         resetPickupDaySelection();
+        void loadSizeRows();
 
         startEditing(order.id);
         setIsEditing(true);
@@ -1110,6 +1156,15 @@ export default function AdminOrderCard({
                                 DUNAVECSE (Bács-Kiskun) rendelésnél az átvételi nap sosem
                                 módosítható, ezért ez a kártya náluk meg sem jelenik - így
                                 véletlenül sem kerülhet normál napra egy ilyen rendelés. */}
+                            {pendingChange && (
+                                <PickupDayChangeDialog
+                                    pickupDate={pendingChange.day.pickup_date}
+                                    plan={pendingChange.plan}
+                                    onConfirm={confirmPickupDayChange}
+                                    onCancel={cancelPickupDayChange}
+                                />
+                            )}
+
                             {!isDunavecse && (
                                 <PickupDayChangeCard
                                     isOpen={pickupDayCardOpen}
@@ -1117,10 +1172,8 @@ export default function AdminOrderCard({
                                     pickupDaysForPicker={pickupDaysForPicker}
                                     selectedPickupDayId={selectedPickupDayId}
                                     pickupDayForDisplay={pickupDayForDisplay}
-                                    onSelectPickupDay={handleSelectPickupDay}
+                                    onSelectPickupDay={handleSelectDay}
                                     bypassWindow
-                                    insufficientStockDay={insufficientStockDay}
-                                    onDismissInsufficientStock={dismissInsufficientStock}
                                 />
                             )}
 
@@ -1137,6 +1190,7 @@ export default function AdminOrderCard({
                                 maxAvailableQuantity={
                                     maxAvailableQuantity
                                 }
+                                sizeAvailability={sizeAvailability}
                                 resetKey={0}
                                 isPickupDaySelected={
                                     true
@@ -1148,7 +1202,7 @@ export default function AdminOrderCard({
                                     isDunavecse ? BACS_KISKUN_NOTE_LABEL : undefined
                                 }
                                 initialItems={
-                                    initialItems
+                                    adjustedItems ?? initialItems
                                 }
                                 onOrderChangesChange={
                                     handleOrderChangesChange

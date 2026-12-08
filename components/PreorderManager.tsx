@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import CountdownCard from "@/components/CountdownCard";
 import InfoModal from "@/components/InfoModal";
 import PickupDaySelector from "@/components/PickupDaySelector";
 import OrderingClosedBox from "@/components/OrderingClosedBox";
-import SizeFitDialog from "@/components/SizeFitDialog";
-import { fitItemsToSizeAvailability, type SizeFitResult } from "@/lib/sizeAvailability";
+import PickupDayChangeDialog from "@/components/PickupDayChangeDialog";
+import { planPickupDayChange, type PickupDayChangePlan } from "@/lib/pickupDayChange";
 import ProductSelector from "@/components/ProductSelector";
 import OrderConfirmationSummary from "@/components/OrderConfirmationSummary";
 import { createClient } from "@/lib/supabase/client";
@@ -14,7 +14,6 @@ import { getCountyGroup, BACS_KISKUN_NOTE_LABEL } from "@/lib/countyGroups";
 import { getBacsKiskunPickupRangeInfo } from "@/lib/pickupInfo";
 import { useOrderWindow } from "@/lib/useOrderWindow";
 import { getDisplayPickupDay } from "@/lib/orderingAvailability";
-import GuidedHeading from "@/components/GuidedHeading";
 import { GUIDED_PREORDER_ENABLED } from "@/lib/guidedPreorder";
 import { scrollToActiveGuideStep } from "@/lib/guideScroll";
 import {
@@ -96,6 +95,9 @@ export type SizeAvailabilityRow = {
 
 const ORDERING_CLOSED_MESSAGE =
     "Jelenleg nincs lehetőség előrendelésre! A rendelés leadása csak a rendelési időszakban lehetséges.";
+
+// Stabil referencia: a ProductSelector effektjének függősége.
+const ignoreOrderChanges = () => { };
 
 export default function PreorderManager({
     season,
@@ -183,37 +185,21 @@ export default function PreorderManager({
         ? { small: selectedSizeRow.small_remaining, large: selectedSizeRow.large_remaining }
         : null;
 
+    // Ha már volt kiválasztott nap, minden váltás megerősítést kér
+    // (lib/pickupDayChange.ts); az első választás azonnal érvényes.
     const handlePickupDayChange = (day: PickupDay) => {
-        if (
-            selectedPickupDay &&
-            selectedPickupDay.id !== day.id &&
-            hasOrderChanges
-        ) {
-            // Ugyanaz az összegzés, mint a ProductSelector getRemainingQuantity
-            // "used" számítása: az összes tétel mennyiségét számoljuk, függetlenül
-            // attól, hogy a tétel már össze van-e csukva vagy van-e már
-            // kiválasztott terméke/csomagolása.
-            const requiredQuantity = orderItems.reduce(
-                (sum, item) => sum + item.quantity,
-                0
-            );
-
-            if (requiredQuantity > (day.available_stock ?? 0)) {
-                setPendingPickupDay(day);
-                setShowDayChangeModal(true);
-                return;
-            }
-
+        if (selectedPickupDay && selectedPickupDay.id !== day.id) {
             const dayRow = currentSizeAvailabilityRows.find((row) => row.pickup_day_id === day.id);
-            const fit = fitItemsToSizeAvailability(
-                orderItems,
-                dayRow ? { small: dayRow.small_remaining, large: dayRow.large_remaining } : null
-            );
 
-            if (fit.changed) {
-                setPendingSizeFit({ day, fit });
-                return;
-            }
+            setPendingChange({
+                day,
+                plan: planPickupDayChange(
+                    orderItems,
+                    day.available_stock,
+                    dayRow ? { small: dayRow.small_remaining, large: dayRow.large_remaining } : null
+                ),
+            });
+            return;
         }
 
         setSelectedPickupDay(day);
@@ -222,33 +208,20 @@ export default function PreorderManager({
     };
 
     const confirmPickupDayChange = () => {
-        if (!pendingPickupDay) return;
+        if (!pendingChange) return;
 
-        setSelectedPickupDay(pendingPickupDay);
-        setTermsAccepted(false);
-        setFittedItems(undefined);
-        setResetKey((prev) => prev + 1);
+        const { day, plan } = pendingChange;
 
-        setLastSubmittedOrder(null);
-        setPendingPickupDay(null);
-        setShowDayChangeModal(false);
-
-    };
-
-    const confirmSizeFit = () => {
-        if (!pendingSizeFit) return;
-
-        setSelectedPickupDay(pendingSizeFit.day);
+        setSelectedPickupDay(day);
         setTermsAccepted(false);
         setLastSubmittedOrder(null);
-        setFittedItems(pendingSizeFit.fit.items);
-        setResetKey((prev) => prev + 1);
-        setPendingSizeFit(null);
-    };
 
-    const cancelPickupDayChange = () => {
-        setPendingPickupDay(null);
-        setShowDayChangeModal(false);
+        if (plan.type !== "move") {
+            setFittedItems(plan.type === "fit" ? plan.items : undefined);
+            setResetKey((prev) => prev + 1);
+        }
+
+        setPendingChange(null);
     };
 
     const [resetKey, setResetKey] = useState(0);
@@ -257,19 +230,10 @@ export default function PreorderManager({
     // indul újra. Minden más alaphelyzetbe állításnál (resetKey) törölni kell.
     const [fittedItems, setFittedItems] = useState<OrderItem[] | undefined>(undefined);
 
-    const [pendingSizeFit, setPendingSizeFit] = useState<{
+    const [pendingChange, setPendingChange] = useState<{
         day: PickupDay;
-        fit: SizeFitResult<OrderItem>;
+        plan: PickupDayChangePlan<OrderItem>;
     } | null>(null);
-
-    const [pendingPickupDay, setPendingPickupDay] =
-        useState<PickupDay | null>(null);
-
-    const [showDayChangeModal, setShowDayChangeModal] =
-        useState(false);
-
-    const [hasOrderChanges, setHasOrderChanges] =
-        useState(false);
 
     const [orderItems, setOrderItems] = useState<OrderItem[]>([]);
 
@@ -420,7 +384,6 @@ export default function PreorderManager({
             setFittedItems(undefined);
             setResetKey((prev) => prev + 1);
             setOrderItems([]);
-            setHasOrderChanges(false);
             setSelectedPickupDay(null);
             setTermsAccepted(false);
             setStarted(false);
@@ -463,43 +426,24 @@ export default function PreorderManager({
     const [itemStepPending, setItemStepPending] = useState(false);
     const orderFinishRequested =
         !!displayPickupDay && !showStartGate && (!guided || finishSignal > 0);
-    // Amíg egy tételnél kitöltendő lépés van (pl. a mennyiség módosítása miatt
-    // újra csomagolást kell választani), az az egyetlen kiemelt utasítás: az
-    // ÁSZF-blokk csak utána jelenik meg újra.
-    const showTermsSection = orderFinishRequested && !(guided && itemStepPending);
+    // Amíg egy tétel le van nyitva (akár csak megtekintésre), vagy egy tételnél
+    // kitöltendő lépés van, az ÁSZF-blokk és a véglegesítés gomb rejtve marad.
+    // Az ÁSZF elfogadása (termsAccepted) közben megmarad.
+    const isAnyItemOpen = orderItems.some((item) => !item.collapsed);
+    const showTermsSection =
+        orderFinishRequested && !(guided && (isAnyItemOpen || itemStepPending));
 
-    const wasStepPending = useRef(false);
-    useEffect(() => {
-        const resolved = wasStepPending.current && !itemStepPending;
-        wasStepPending.current = itemStepPending;
-        if (!resolved || !orderFinishRequested) return;
+    // Amikor az ÁSZF-blokk (újra) megjelenik - "Tétel kész" után, vagy egy
+    // megtekintésre lenyitott tétel összecsukásakor -, a véglegesítés gomb a
+    // képernyő aljához közel kerül (a blokk scroll-mb margójával), így fölötte
+    // minél több látszik a rendelésből. Egyetlen ugrással, még a kirajzolás
+    // előtt: a rövidebbé vált oldalt a böngésző azonnal visszahúzná, és egy
+    // későbbi sima görgetés második mozgásnak látszana.
+    useLayoutEffect(() => {
+        if (!guided || !showTermsSection) return;
 
-        requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-                if (!scrollToActiveGuideStep()) {
-                    termsSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-                }
-            });
-        });
-    }, [itemStepPending, orderFinishRequested]);
-
-    useEffect(() => {
-        if (finishSignal === 0) return;
-
-        // Double rAF: az ÁSZF-blokk ebben a renderben jelenhet meg először.
-        requestAnimationFrame(() => {
-            requestAnimationFrame(() => {
-                // Ha az ÁSZF már el van fogadva, nincs aktív lépés: a blokk
-                // elejére görgetünk.
-                if (!scrollToActiveGuideStep()) {
-                    termsSectionRef.current?.scrollIntoView({
-                        behavior: "smooth",
-                        block: "start",
-                    });
-                }
-            });
-        });
-    }, [finishSignal]);
+        termsSectionRef.current?.scrollIntoView({ behavior: "instant", block: "end" });
+    }, [guided, showTermsSection]);
 
     useEffect(() => {
         if (!started) return;
@@ -662,7 +606,7 @@ export default function PreorderManager({
                     onStepPendingChange={setItemStepPending}
                     orderFinished={orderFinishRequested}
                     noteLabel={isBacsKiskun ? BACS_KISKUN_NOTE_LABEL : undefined}
-                    onOrderChangesChange={setHasOrderChanges}
+                    onOrderChangesChange={ignoreOrderChanges}
                     onItemsChange={setOrderItems}
                     onItemEdited={() => {
                         setSubmitError(null);
@@ -675,19 +619,7 @@ export default function PreorderManager({
 
 
             {showTermsSection && (
-            <div ref={termsSectionRef} data-guide-section className="mt-10 scroll-mt-24 pt-8">
-
-                {guided && (
-                    <GuidedHeading
-                        guided
-                        active={!termsAccepted}
-                        done={termsAccepted}
-                        className="text-center text-xl font-semibold text-gray-700"
-                        hint="A rendelés leadásához olvassa el és fogadja el a szerződési feltételeket. A véglegesítés előtt bármikor ellenőrizheti a tételeket: kattintson az adott tételre az adatok módosításához, vagy használja a sor végén található kuka ikont a tétel törléséhez."
-                    >
-                        Fogadja el a szerződési feltételeket, majd véglegesítse a rendelést!
-                    </GuidedHeading>
-                )}
+            <div ref={termsSectionRef} data-guide-section className="mt-6 scroll-mb-8 scroll-mt-24">
 
                 {validOrderItems.length > 0 &&
                     validOrderItems.some((item) => !item.collapsed) && (
@@ -801,51 +733,13 @@ export default function PreorderManager({
                 </InfoModal>
             )}
 
-            {pendingSizeFit && (
-                <SizeFitDialog
-                    reducedCount={pendingSizeFit.fit.reducedCount}
-                    removedCount={pendingSizeFit.fit.removedCount}
-                    onConfirm={confirmSizeFit}
-                    onCancel={() => setPendingSizeFit(null)}
+            {pendingChange && (
+                <PickupDayChangeDialog
+                    pickupDate={pendingChange.day.pickup_date}
+                    plan={pendingChange.plan}
+                    onConfirm={confirmPickupDayChange}
+                    onCancel={() => setPendingChange(null)}
                 />
-            )}
-
-            {showDayChangeModal && (
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-                    <div className="w-full max-w-lg rounded-xl bg-white p-8 shadow-xl">
-
-                        <h2 className="text-2xl font-semibold text-gray-800">
-                            Figyelem!
-                        </h2>
-
-                        <p className="mt-4 text-lg leading-7 text-gray-600">
-                            A kiválasztott átvételi napon nincs elegendő készlet a jelenleg megadott rendelési tételek
-                            teljes mennyiségéhez. Ha folytatja, a korábban megadott, de még nem véglegesített
-                            rendelési tételek törlődnek, és a rendszer átvált az új napra.
-                        </p>
-
-                        <div className="mt-8 flex justify-end gap-3">
-
-                            <button
-                                type="button"
-                                onClick={cancelPickupDayChange}
-                                className="rounded-lg border border-gray-300 px-5 py-3 text-base font-semibold text-gray-700 hover:bg-gray-100"
-                            >
-                                Mégse
-                            </button>
-
-                            <button
-                                type="button"
-                                onClick={confirmPickupDayChange}
-                                className="rounded-lg bg-[rgb(67,133,45)] px-5 py-3 text-base font-semibold text-white hover:brightness-95"
-                            >
-                                Váltás, tételek törlése
-                            </button>
-
-                        </div>
-
-                    </div>
-                </div>
             )}
         </>
     );

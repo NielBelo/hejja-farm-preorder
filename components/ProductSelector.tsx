@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useLayoutEffect } from "react";
 import Image from "next/image";
 import {
     ChevronRightIcon,
@@ -54,6 +54,12 @@ type OrderItem = {
      * kitöltöttségét nem a kiválasztott érték, hanem ez a jelző mutatja.
      */
     packagingConfirmed?: boolean;
+    /**
+     * Vezetett módban: a csomagolás-választás a mennyiség lezárása UTÁN, egy
+     * későbbi módosítás miatt jelent meg - ilyenkor a választás egyben
+     * megerősítés is, nincs külön "Tovább" gomb.
+     */
+    packagingAutoConfirm?: boolean;
     /** Vezetett módban: a tétel már legalább egyszer be lett fejezve (összecsukva), a lenyitása csak áttekintés. */
     completedOnce?: boolean;
 };
@@ -64,13 +70,13 @@ type ProductSelectorProps = {
      * Az előzmények szerkesztésénél nincs megadva, ott minden a régi marad.
      */
     guided?: boolean;
-    /** Vezetett módban az "Előrendelés befejezése" gomb után hívódik. */
+    /** Vezetett módban a rendelést lezáró "Tétel kész" gomb után hívódik. */
     onFinishOrder?: () => void;
     /** Vezetett módban új tétel hozzáadásakor hívódik (a véglegesítés visszavonódik). */
     onAddItem?: () => void;
     /** Vezetett módban jelzi, hogy egy nyitott tételnél van-e még kitöltendő lépés. */
     onStepPendingChange?: (pending: boolean) => void;
-    /** Vezetett módban true, ha az ÁSZF-blokk már megjelent: ilyenkor nincs "Előrendelés befejezése" gomb. */
+    /** Vezetett módban true, ha az ÁSZF-blokk már megjelent: ilyenkor a tételek alatti "Tétel kész" gomb nem jelenik meg. */
     orderFinished?: boolean;
     orderId?: number;
     products: Product[];
@@ -216,7 +222,10 @@ export default function ProductSelector({
         setItems(buildInitialItems());
     }
 
-    useEffect(() => {
+    // Layout effektben, hogy a szülő még a kirajzolás előtt frissüljön: a tétel
+    // összecsukása és az ÁSZF-blokk megjelenése egy képkockában történik, nem
+    // ugrik az oldal egy átmeneti, rövidebb állapot miatt.
+    useLayoutEffect(() => {
         const hasChanges = items.some(item => itemHasContent(item));
 
         onOrderChangesChange(hasChanges);
@@ -275,16 +284,22 @@ export default function ProductSelector({
                     item.quantity,
                 );
                 const hasPackagingChoice = canChoosePackaging(selectedProduct, nextItem.quantity);
+                const packagingAutoConfirm =
+                    hasPackagingChoice &&
+                    (hadPackagingChoice ? !!item.packagingAutoConfirm : !!item.qtyConfirmed);
                 const packagingConfirmed =
                     changes.packagingConfirmed !== undefined
                         ? changes.packagingConfirmed
-                        : hasPackagingChoice && hadPackagingChoice
+                        : packagingAutoConfirm && changes.selectedPackageId != null
+                            ? true
+                            : hasPackagingChoice && hadPackagingChoice
                             ? item.packagingConfirmed
                             : false;
 
                 return {
                     ...nextItem,
                     packagingConfirmed,
+                    packagingAutoConfirm,
                     // Ha a csomagolás választható, nincs alapértelmezett érték:
                     // a vásárló szabadon, magának választ. Egy korábbi, nem
                     // választható állapotból örökölt (automatikus) csomagolás
@@ -379,7 +394,7 @@ export default function ProductSelector({
             )
         );
 
-        return;
+        return false;
     }
 
     setItems((prev) => {
@@ -419,6 +434,8 @@ export default function ProductSelector({
                 });
         });
     }
+
+    return true;
 };
 
     // Vezetett mód: hol tart a tétel. 0 termék, 1 mennyiség, 2 csomagolás,
@@ -444,7 +461,7 @@ export default function ProductSelector({
     const stepPending =
         guided && items.some((item) => !item.collapsed && getGuideStage(item) < GUIDE_STAGE_FINISHED);
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         onStepPendingChange?.(stepPending);
     }, [stepPending, onStepPendingChange]);
 
@@ -468,6 +485,22 @@ export default function ProductSelector({
 
         requestAnimationFrame(scrollToActiveGuideStep);
     }, [guideSignature, guided]);
+
+    // Vezetett módban, amíg egy nyitott tételnél kitöltendő lépés van, egyik
+    // tételfejléc sem reagál (a saját tétel sem csukható be, másik sem
+    // nyitható meg): hibaüzenet helyett visszagörgetünk az aktív utasításhoz.
+    const returnToPendingStep = () => {
+        if (stepPending) scrollToActiveGuideStep();
+        return stepPending;
+    };
+
+    // A kitöltött tétel fejlécre kattintva történő összecsukása ugyanaz, mint a
+    // "Tétel kész" gomb: megjelenik az ÁSZF és a véglegesítés.
+    const collapseFromHeader = (index: number) => {
+        if (finishItem(index, "top") && guided && !orderFinished) {
+            onFinishOrder?.();
+        }
+    };
 
     const toggleItem = (index: number, canOpen: boolean) => {
         if (!canOpen) return;
@@ -619,7 +652,7 @@ export default function ProductSelector({
                                     onClick={onFinishOrder}
                                     className="rounded-lg border-2 border-[rgb(67,133,45)] bg-[rgb(67,133,45)] px-6 py-3 text-base font-semibold text-white transition hover:brightness-95"
                                 >
-                                    ✓ Előrendelés befejezése
+                                    ✓ Tétel kész
                                 </button>
                             )}
                             <button
@@ -648,26 +681,28 @@ export default function ProductSelector({
                         <div
                             role="button"
                             tabIndex={canOpen ? 0 : -1}
-                            title={canOpen ? undefined : "Előbb fejezze be az előző tételt (termék és csomagolás kiválasztásával)!"}
+                            title={canOpen || stepPending ? undefined : "Előbb fejezze be az előző tételt (termék és csomagolás kiválasztásával)!"}
                             onClick={() => {
+                                if (returnToPendingStep()) return;
                                 if (!canOpen) return;
 
                                 if (item.collapsed) {
                                     toggleItem(index, canOpen);
                                 } else if (itemHasContent(item)) {
-                                    finishItem(index, "top");
+                                    collapseFromHeader(index);
                                 }
                             }}
                             onKeyDown={(event) => {
                                 if (event.key === "Enter" || event.key === " ") {
                                     event.preventDefault();
 
+                                    if (returnToPendingStep()) return;
                                     if (!canOpen) return;
 
                                     if (item.collapsed) {
                                         toggleItem(index, canOpen);
                                     } else if (itemHasContent(item)) {
-                                        finishItem(index, "top");
+                                        collapseFromHeader(index);
                                     }
                                 }
                             }}
@@ -893,7 +928,7 @@ export default function ProductSelector({
                                         guided={guided}
                                         active={stage === 2}
                                         done={stage >= 3}
-                                        hint="Ennél a mennyiségnél Ön választhatja meg, hogyan csomagoljuk be a rendelését. Kattintson az Önnek megfelelő módra, majd nyomja meg a Tovább gombot."
+                                        hint={`Ennél a mennyiségnél Ön választhatja meg, hogyan csomagoljuk be a rendelését. Kattintson az Önnek megfelelő módra${item.packagingAutoConfirm ? "." : ", majd nyomja meg a Tovább gombot."}`}
                                     >
                                         Válasszon csomagolási módot!
                                     </GuidedHeading>
@@ -968,7 +1003,7 @@ export default function ProductSelector({
                                         })}
                                     </div>
 
-                                    {guided && stage === 2 && (
+                                    {guided && stage === 2 && !item.packagingAutoConfirm && (
                                         <div className="mt-5 flex justify-center">
                                             <button
                                                 type="button"
@@ -1065,7 +1100,7 @@ export default function ProductSelector({
                                                     type="button"
                                                     className="rounded-lg border-2 border-[rgb(67,133,45)] bg-[rgb(67,133,45)] px-6 py-3 text-base font-semibold text-white transition hover:brightness-95"
                                                 >
-                                                    ✓ Tétel összecsukása
+                                                    ✓ Tétel kész
                                                 </button>
                                             ) : onFinishOrder && (
                                                 <button
@@ -1076,7 +1111,7 @@ export default function ProductSelector({
                                                     type="button"
                                                     className="rounded-lg border-2 border-[rgb(67,133,45)] bg-[rgb(67,133,45)] px-6 py-3 text-base font-semibold text-white transition hover:brightness-95"
                                                 >
-                                                    ✓ Előrendelés befejezése
+                                                    ✓ Tétel kész
                                                 </button>
                                             )}
                                             {!stockExhausted && (
@@ -1105,7 +1140,7 @@ export default function ProductSelector({
             hover:bg-[rgb(108,90,66)] hover:text-white/90
         "
                                             >
-                                                ✓ Tétel kész, összecsukás
+                                                ✓ Tétel kész
                                             </button>
                                         </div>
                                     )}
@@ -1148,15 +1183,15 @@ export default function ProductSelector({
 
             {sizeOverwrite && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
-                    <div className="w-full max-w-lg rounded-xl bg-white p-8 shadow-xl">
+                    <div className="w-full max-w-lg rounded-xl bg-white p-8 text-center shadow-xl">
                         <h2 className="text-2xl font-semibold text-gray-800">Figyelem!</h2>
 
                         <p className="mt-4 text-lg leading-7 text-gray-600">
-                            A kiválasztott méretből erre a napra legfeljebb {sizeOverwrite.max} db rendelhető. Ha
+                            A kiválasztott méretből erre a napra már csak {sizeOverwrite.max} db rendelhető. Ha
                             folytatja, a megadott mennyiség erre az értékre módosul.
                         </p>
 
-                        <div className="mt-8 flex justify-end gap-3">
+                        <div className="mt-8 flex flex-wrap justify-center gap-3">
                             <button
                                 type="button"
                                 onClick={() => setSizeOverwrite(null)}

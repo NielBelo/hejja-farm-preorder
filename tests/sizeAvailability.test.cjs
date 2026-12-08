@@ -96,3 +96,12 @@ test('fitting returns an empty list when no real item is left', () => {
     assert.equal(result.removedCount, 1);
     assert.deepEqual(result.items, []);
 });
+
+test('fitting names the short sizes with the amount that can be ordered', () => {
+    const items = [item(LARGE, 2), item(SMALL, 2), item(SMALL, 2), item(AVERAGE, 5)];
+    assert.deepEqual(fitItemsToSizeAvailability(items, { small: 3, large: 0 }).shortages, [
+        { size: 'small', available: 3 },
+        { size: 'large', available: 0 },
+    ]);
+    assert.deepEqual(fitItemsToSizeAvailability(items, { small: 4, large: null }).shortages, []);
+});

@@ -3,15 +3,14 @@
 import { useMemo, useState } from "react";
 import { useOrderWindow } from "@/lib/useOrderWindow";
 import ProductSelector from "@/components/ProductSelector";
-import SizeFitDialog from "@/components/SizeFitDialog";
-import { fitItemsToSizeAvailability, type SizeFitResult } from "@/lib/sizeAvailability";
+import PickupDayChangeDialog from "@/components/PickupDayChangeDialog";
+import { getSizeAvailabilityForDay } from "@/lib/pickupDayChange";
 import type { SizeAvailabilityRow } from "@/components/PreorderManager";
 import PickupDayChangeCard from "@/components/PickupDayChangeCard";
 import { useRouter } from "next/navigation";
 import { useOrderActionsManager } from "@/components/OrderActionsManager";
 import { usePickupDayChange, type PickupDay } from "@/lib/usePickupDayChange";
 import { normalizeSizePreference } from "@/lib/sizePreferences";
-import { getRequiredQuantity } from "@/lib/orderQuantity";
 import { BACS_KISKUN_NOTE_LABEL } from "@/lib/countyGroups";
 import { getBacsKiskunPickupRangeInfo } from "@/lib/pickupInfo";
 import {
@@ -110,14 +109,6 @@ export default function OrderActions({
 
     const [editedItems, setEditedItems] = useState<EditedOrderItem[]>([]);
 
-    // Napváltáskor a méretkerethez igazított tételek (null = az eredeti
-    // tételekből indul a szerkesztő); szerkesztés megkezdésekor/megszakításakor törlődik.
-    const [fittedItems, setFittedItems] = useState<EditedOrderItem[] | null>(null);
-    const [pendingSizeFit, setPendingSizeFit] = useState<{
-        day: PickupDay;
-        fit: SizeFitResult<EditedOrderItem>;
-    } | null>(null);
-
     const [isSaving, setIsSaving] = useState(false);
     const [saveError, setSaveError] = useState<string | null>(null);
     const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
@@ -162,36 +153,35 @@ export default function OrderActions({
         0
     );
 
-    // A DUNAVECSE technikai napnak nincs normál készletkorlátja (a mezője is
-    // NULL az adatbázisban) - ugyanazt a "nincs napspecifikus felső korlát"
-    // null-t adjuk át a ProductSelectornak, mint amit az még napválasztás
-    // előtt is kap.
-    const maxAvailableQuantity = isDunavecse
-        ? null
-        : (availableStock ?? 0) + originalQuantity;
-
-    // Ugyanaz az összegzés, mint a PreorderManager napváltás-ellenőrzésénél:
-    // az összes szerkesztett tétel mennyiségét számoljuk.
-    const requiredQuantity = getRequiredQuantity(editedItems);
-
     const {
         selectedPickupDayId,
         pickupDayCardOpen,
         collapseAllSignal,
-        insufficientStockDay,
+        pendingChange,
+        adjustedItems,
         pickupDaysForPicker,
         pickupDayForDisplay,
         handleTogglePickupDayCard,
-        handleSelectPickupDay,
+        requestPickupDayChange,
+        confirmPickupDayChange,
+        cancelPickupDayChange,
         closePickupDayCard,
-        dismissInsufficientStock,
         reset: resetPickupDaySelection,
-    } = usePickupDayChange({
+    } = usePickupDayChange<EditedOrderItem>({
         pickupDayId,
         pickupDays,
         originalQuantity,
-        requiredQuantity,
     });
+
+    // A DUNAVECSE technikai napnak nincs normál készletkorlátja (a mezője is
+    // NULL az adatbázisban) - ugyanazt a "nincs napspecifikus felső korlát"
+    // null-t adjuk át a ProductSelectornak, mint amit az még napválasztás
+    // előtt is kap. Napváltás után az új nap készlete a korlát.
+    const maxAvailableQuantity = isDunavecse
+        ? null
+        : selectedPickupDayId === pickupDayId
+          ? (availableStock ?? 0) + originalQuantity
+          : pickupDayForDisplay?.available_stock ?? 0;
 
     const isUntouchedEmptyItem = (item: EditedOrderItem) =>
         item.selectedProductId === null &&
@@ -207,70 +197,20 @@ export default function OrderActions({
 
     const pickupDayChanged = selectedPickupDayId !== pickupDayId;
 
-    // Ugyanaz a számítás tetszőleges naphoz: a rendelés eredeti napján a saját
-    // tételek mennyisége visszaadódik a keretbe.
-    const getSizeAvailabilityForDay = (dayId: number) => {
-        const row = sizeAvailabilityRows.find((entry) => entry.pickup_day_id === dayId);
-        if (!row) return null;
-        const own = (size: string) =>
-            dayId !== pickupDayId
-                ? 0
-                : items.reduce(
-                      (sum, item) => (normalizeSizePreference(item.size_preference) === size ? sum + item.quantity : sum),
-                      0
-                  );
-        return {
-            small: row.small_remaining === null ? null : row.small_remaining + own("Átlagostól kisebb méret"),
-            large: row.large_remaining === null ? null : row.large_remaining + own("Átlagostól nagyobb méret"),
-        };
-    };
+    const handleSelectDay = (day: PickupDay) =>
+        requestPickupDayChange(
+            day,
+            editedItems,
+            getSizeAvailabilityForDay(sizeAvailabilityRows, day.id, pickupDayId, items)
+        );
 
-    // Napválasztáskor a készletellenőrzést a hook végzi; ha a méretkeret miatt
-    // tételek csökkennének vagy kimaradnának, előbb megerősítést kérünk.
-    const handleSelectDay = (day: PickupDay) => {
-        if (day.id !== selectedPickupDayId && requiredQuantity <= (day.available_stock ?? 0)) {
-            const fit = fitItemsToSizeAvailability(editedItems, getSizeAvailabilityForDay(day.id));
-
-            if (fit.changed) {
-                setPendingSizeFit({ day, fit });
-                return;
-            }
-        }
-
-        handleSelectPickupDay(day);
-    };
-
-    const confirmSizeFit = () => {
-        if (!pendingSizeFit) return;
-
-        setFittedItems(pendingSizeFit.fit.items);
-        handleSelectPickupDay(pendingSizeFit.day);
-        setPendingSizeFit(null);
-    };
-
-    // A választott nap méretkerete. A saját, már leadott rendelés tételei is
-    // foglalják a keretet, ezért a rendelés eredeti napján ezek visszaadódnak
-    // (ugyanígy a készletnél: availableStock + originalQuantity).
-    const selectedSizeRow = sizeAvailabilityRows.find((row) => row.pickup_day_id === selectedPickupDayId);
-    const ownQuantityOfSize = (size: string) =>
-        pickupDayChanged
-            ? 0
-            : items.reduce(
-                  (sum, item) => (normalizeSizePreference(item.size_preference) === size ? sum + item.quantity : sum),
-                  0
-              );
-    const sizeAvailability = selectedSizeRow
-        ? {
-              small:
-                  selectedSizeRow.small_remaining === null
-                      ? null
-                      : selectedSizeRow.small_remaining + ownQuantityOfSize("Átlagostól kisebb méret"),
-              large:
-                  selectedSizeRow.large_remaining === null
-                      ? null
-                      : selectedSizeRow.large_remaining + ownQuantityOfSize("Átlagostól nagyobb méret"),
-          }
-        : null;
+    // A választott nap méretkerete a tételek szerkesztéséhez.
+    const sizeAvailability = getSizeAvailabilityForDay(
+        sizeAvailabilityRows,
+        selectedPickupDayId,
+        pickupDayId,
+        items
+    );
 
     const hasChanges =
         pickupDayChanged ||
@@ -313,7 +253,6 @@ export default function OrderActions({
         setSaveSuccess(null);
         setEmailWarning(null);
         resetPickupDaySelection();
-        setFittedItems(null);
 
         startEditing(orderId);
         setIsEditing(true);
@@ -322,7 +261,6 @@ export default function OrderActions({
     const handleCancelEdit = () => {
         setIsEditing(false);
         resetPickupDaySelection();
-        setFittedItems(null);
         stopEditing();
     };
     const router = useRouter();
@@ -455,12 +393,12 @@ export default function OrderActions({
     return (
         <div className="w-full">
 
-            {pendingSizeFit && (
-                <SizeFitDialog
-                    reducedCount={pendingSizeFit.fit.reducedCount}
-                    removedCount={pendingSizeFit.fit.removedCount}
-                    onConfirm={confirmSizeFit}
-                    onCancel={() => setPendingSizeFit(null)}
+            {pendingChange && (
+                <PickupDayChangeDialog
+                    pickupDate={pendingChange.day.pickup_date}
+                    plan={pendingChange.plan}
+                    onConfirm={confirmPickupDayChange}
+                    onCancel={cancelPickupDayChange}
                 />
             )}
 
@@ -622,8 +560,6 @@ export default function OrderActions({
                             onSelectPickupDay={handleSelectDay}
                             seasonStartDate={seasonStartDate}
                             seasonEndDate={seasonEndDate}
-                            insufficientStockDay={insufficientStockDay}
-                            onDismissInsufficientStock={dismissInsufficientStock}
                         />
                     )}
 
@@ -639,7 +575,7 @@ export default function OrderActions({
                         isPickupDaySelected={true}
                         pickupDate={pickupDayForDisplay?.pickup_date ?? pickupDate}
                         noteLabel={isDunavecse ? BACS_KISKUN_NOTE_LABEL : undefined}
-                        initialItems={fittedItems ?? initialItems}
+                        initialItems={adjustedItems ?? initialItems}
                         onOrderChangesChange={() => { }}
                         onItemsChange={setEditedItems}
                         onItemEdited={() => { }}

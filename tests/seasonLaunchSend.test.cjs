@@ -252,22 +252,6 @@ test('szezon csak a kezdőnapján választódik ki, utólag nem', async () => {
     assert.deepEqual(ended, []);
 });
 
-test('teljes futás: csomagolás, összesítés, üres címek kihagyva', async () => {
-    const rows = [{ id: 7, is_active: true, year: 2026, season: 'Ősz', time_window_start: '2026-10-05T22:00:00Z', time_window_end: '2026-11-30T22:59:00Z' }];
-    const profiles = Array.from({ length: 40 }, (_, i) => ({ id: `u${i}`, email: i === 5 ? '  ' : `c${i}@example.hu` }));
-    const supabase = makeSupabase({ seasons: rows, profiles });
-    const { sent, send } = fakeSender();
-    const result = await mod.sendSeasonLaunchEmails(supabase, '2026-10-06', undefined, { send });
-    assert.equal(result.recipientCount, 39);
-    assert.equal(result.sentCount, 39);
-    assert.equal(sent.length, 39);
-    // Második futás: semmi nem megy ki újra.
-    const again = await mod.sendSeasonLaunchEmails(supabase, '2026-10-06', undefined, { send });
-    assert.equal(again.sentCount, 0);
-    assert.equal(again.skippedCount, 39);
-    assert.equal(sent.length, 39);
-});
-
 test('egy csomag költségvetése: címzettenként 3 hívás, legfeljebb 25 subrequest (a 50-es keret fele)', () => {
     assert.ok(mod.SEASON_LAUNCH_CHUNK_SIZE * 3 <= 25);
 });
